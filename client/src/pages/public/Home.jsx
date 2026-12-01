@@ -162,7 +162,7 @@ function Home() {
                 <div className="home-hero-image-wrapper position-relative rounded-4 overflow-hidden shadow-lg border">
                   <img
                     alt={t(appearance.heroImageAlt || DEFAULT_APPEARANCE.heroImageAlt)}
-                    className="img-fluid w-100 object-fit-cover"
+                    className="img-fluid w-100 object-fit-cover site-appearance-image"
                     src={appearance.heroImageUrl || DEFAULT_APPEARANCE.heroImageUrl}
                     style={{ minHeight: '340px', maxHeight: '420px' }}
                   />

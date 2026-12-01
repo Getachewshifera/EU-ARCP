@@ -32,6 +32,7 @@ function ChatWindow({
   onClearFile,
   onTyping,
   appearance = 'default',
+  chatAppearance,
   attachmentUrls = {},
   attachmentAccept,
   attachmentHint,
@@ -42,7 +43,19 @@ function ChatWindow({
   const { t } = useLanguage()
 
   return (
-    <section className={`card h-100 overflow-hidden chat-window ${appearance === 'group' ? 'chat-window--group' : appearance === 'private' ? 'chat-window--private' : ''}`}>
+    <section
+      className={`card h-100 overflow-hidden chat-window ${appearance === 'group' ? 'chat-window--group' : appearance === 'private' ? 'chat-window--private' : ''}`}
+      style={appearance === 'private' ? {
+        '--private-chat-background-color': chatAppearance?.backgroundColor,
+        '--private-chat-text-color': chatAppearance?.textColor,
+        ...(chatAppearance?.backgroundImageUrl ? {
+          '--private-chat-background-image': `linear-gradient(rgba(255,255,255,0.18), rgba(255,255,255,0.18)), url("${chatAppearance.backgroundImageUrl}")`,
+          '--private-chat-background-size': 'cover',
+          '--private-chat-background-repeat': 'no-repeat',
+          '--private-chat-background-position': 'center',
+        } : {}),
+      } : undefined}
+    >
       <header className="card-header bg-body d-flex justify-content-between align-items-center gap-2">
         <h2 className="h6 mb-0 text-truncate d-flex align-items-center gap-2">
           {headerAvatar

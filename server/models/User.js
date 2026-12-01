@@ -33,6 +33,11 @@ const userSchema = new mongoose.Schema({
   phone: { type: String, trim: true, maxlength: 40 },
   profilePhoto: { type: String, trim: true },
   bio: { type: String, trim: true, maxlength: 2000 },
+  chatAppearance: {
+    backgroundColor: { type: String, default: '#dce8d3' },
+    textColor: { type: String, default: '#182318' },
+    backgroundImage: { type: String, default: null },
+  },
   otpHash: { type: String, select: false },
   otpPurpose: { type: String, enum: ['registration', 'password-reset'] },
   otpExpiresAt: { type: Date, select: false },

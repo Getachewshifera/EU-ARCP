@@ -18,9 +18,25 @@ const MAX_LENGTHS = {
   footerText: 250,
 };
 const IMAGE_FIELDS = new Set(['logoUrl', 'heroImageUrl']);
+const COLOR_FIELDS = new Set([
+  'primaryColor',
+  'backgroundColor',
+  'headerBackgroundColor',
+  'headerTextColor',
+  'footerBackgroundColor',
+  'footerTextColor',
+  'cardBackgroundColor',
+  'textColor',
+]);
 
 function validateAppearance(input) {
-  const allowedFields = new Set(['primaryColor', 'backgroundColor', ...Object.keys(MAX_LENGTHS)]);
+  const allowedFields = new Set([
+    ...COLOR_FIELDS,
+    'imageBrightness',
+    'animationsEnabled',
+    'transitionDuration',
+    ...Object.keys(MAX_LENGTHS),
+  ]);
   if (!input || typeof input !== 'object' || Array.isArray(input)
     || !Object.keys(input).length
     || Object.keys(input).some((field) => !allowedFields.has(field))) {
@@ -29,11 +45,39 @@ function validateAppearance(input) {
 
   const value = {};
   for (const field of Object.keys(input)) {
-    if (field === 'primaryColor' || field === 'backgroundColor') {
+    if (COLOR_FIELDS.has(field)) {
+      if (input[field] === null) {
+        value[field] = null;
+        continue;
+      }
       if (typeof input[field] !== 'string' || !HEX_COLOR.test(input[field])) {
         return { error: `${field} must be a six-digit hexadecimal color.` };
       }
       value[field] = input[field].toLowerCase();
+      continue;
+    }
+
+    if (field === 'imageBrightness') {
+      if (!Number.isInteger(input[field]) || input[field] < 50 || input[field] > 150) {
+        return { error: 'imageBrightness must be a whole number between 50 and 150.' };
+      }
+      value[field] = input[field];
+      continue;
+    }
+
+    if (field === 'animationsEnabled') {
+      if (typeof input[field] !== 'boolean') {
+        return { error: 'animationsEnabled must be a boolean.' };
+      }
+      value[field] = input[field];
+      continue;
+    }
+
+    if (field === 'transitionDuration') {
+      if (!Number.isInteger(input[field]) || input[field] < 0 || input[field] > 1000) {
+        return { error: 'transitionDuration must be a whole number between 0 and 1000.' };
+      }
+      value[field] = input[field];
       continue;
     }
 

@@ -9,10 +9,12 @@ const uploadDirectory = path.resolve(__dirname, '../uploads');
 const avatarDirectory = path.resolve(__dirname, '../uploads/avatars');
 const postImageDirectory = path.resolve(__dirname, '../uploads/posts');
 const siteImageDirectory = path.resolve(__dirname, '../uploads/site');
+const chatBackgroundDirectory = path.resolve(__dirname, '../uploads/private-chat-backgrounds');
 fs.mkdirSync(uploadDirectory, { recursive: true });
 fs.mkdirSync(avatarDirectory, { recursive: true });
 fs.mkdirSync(postImageDirectory, { recursive: true });
 fs.mkdirSync(siteImageDirectory, { recursive: true });
+fs.mkdirSync(chatBackgroundDirectory, { recursive: true });
 
 const uploadMaterial = multer({
   storage: multer.memoryStorage(),
@@ -123,6 +125,28 @@ const postImageTypes = new Map([
   ['.webp', 'image/webp'],
 ]);
 
+const chatBackgroundStorage = multer.diskStorage({
+  destination: (_request, _file, callback) => callback(null, chatBackgroundDirectory),
+  filename: (_request, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    callback(null, `${crypto.randomUUID()}${extension}`);
+  },
+});
+
+const uploadChatBackground = multer({
+  storage: chatBackgroundStorage,
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_request, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (postImageTypes.get(extension) !== file.mimetype) {
+      const error = new Error('Chat backgrounds must be JPEG, PNG, or WebP images.');
+      error.status = 400;
+      return callback(error);
+    }
+    return callback(null, true);
+  },
+});
+
 const uploadPostImage = multer({
   storage: postImageStorage,
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
@@ -167,9 +191,11 @@ module.exports = {
   uploadGroupImage,
   uploadPostImage,
   uploadSiteImage,
+  uploadChatBackground,
   uploadDirectory,
   avatarDirectory,
   postImageDirectory,
   siteImageDirectory,
+  chatBackgroundDirectory,
 };
 

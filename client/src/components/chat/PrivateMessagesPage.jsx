@@ -1,6 +1,7 @@
 // Purpose: Shared private conversation search, messaging, and live status UI.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import chatService from '../../services/chatService.js'
+import userService from '../../services/userService.js'
 import { getAvatarUrl } from '../../services/studentService.js'
 import useAuth from '../../hooks/useAuth.js'
 import useLanguage from '../../hooks/useLanguage.js'
@@ -8,6 +9,11 @@ import useSocket from '../../hooks/useSocket.js'
 import ChatWindow from './ChatWindow.jsx'
 
 const PAGE_SIZE = 50
+const DEFAULT_CHAT_APPEARANCE = {
+  backgroundColor: '#dce8d3',
+  textColor: '#182318',
+  hasBackgroundImage: false,
+}
 
 function displayName(user) {
   return user?.name || [user?.firstName, user?.middleName, user?.lastName].filter(Boolean).join(' ') || user?.username || user?.email || 'User'
@@ -43,10 +49,24 @@ function PrivateMessagesPage() {
   const [file, setFile] = useState(null)
   const [replyTo, setReplyTo] = useState(null)
   const [error, setError] = useState('')
+  const [chatAppearance, setChatAppearance] = useState(DEFAULT_CHAT_APPEARANCE)
+  const [chatBackgroundUrl, setChatBackgroundUrl] = useState('')
+  const [chatAppearanceOpen, setChatAppearanceOpen] = useState(false)
+  const [savingChatAppearance, setSavingChatAppearance] = useState(false)
+  const [uploadingChatBackground, setUploadingChatBackground] = useState(false)
+  const [chatAppearanceError, setChatAppearanceError] = useState('')
+  const [chatAppearanceSuccess, setChatAppearanceSuccess] = useState('')
   const [onlineUsers, setOnlineUsers] = useState({})
   const [typingName, setTypingName] = useState('')
   const typingTimer = useRef(null)
   const typingActive = useRef(false)
+  const chatBackgroundUrlRef = useRef('')
+
+  const replaceChatBackgroundUrl = useCallback((nextUrl) => {
+    if (chatBackgroundUrlRef.current) URL.revokeObjectURL(chatBackgroundUrlRef.current)
+    chatBackgroundUrlRef.current = nextUrl
+    setChatBackgroundUrl(nextUrl)
+  }, [])
 
   const activeConversation = useMemo(
     () => conversations.find((conversation) => String(conversation.id || conversation._id) === activeId),
@@ -79,6 +99,94 @@ function PrivateMessagesPage() {
     const timer = window.setTimeout(() => { void loadConversations() }, 0)
     return () => window.clearTimeout(timer)
   }, [loadConversations])
+
+  useEffect(() => {
+    let active = true
+    const loadChatAppearance = async () => {
+      try {
+        const response = await userService.getChatAppearance()
+        const settings = response.data?.chatAppearance
+        if (!settings) throw new Error(t('The server did not return private chat preferences.'))
+        if (!active) return
+        setChatAppearance({ ...DEFAULT_CHAT_APPEARANCE, ...settings })
+        if (settings.hasBackgroundImage) {
+          const imageResponse = await userService.getChatBackgroundImage()
+          const objectUrl = URL.createObjectURL(imageResponse.data)
+          if (active) replaceChatBackgroundUrl(objectUrl)
+          else URL.revokeObjectURL(objectUrl)
+        } else {
+          replaceChatBackgroundUrl('')
+        }
+      } catch (requestError) {
+        if (active) {
+          setChatAppearanceError(requestError.response?.data?.message || requestError.message || t('Unable to load private chat preferences.'))
+        }
+      }
+    }
+    void loadChatAppearance()
+    return () => {
+      active = false
+      if (chatBackgroundUrlRef.current) URL.revokeObjectURL(chatBackgroundUrlRef.current)
+      chatBackgroundUrlRef.current = ''
+    }
+  }, [replaceChatBackgroundUrl, t])
+
+  async function saveChatAppearance(event) {
+    event.preventDefault()
+    setSavingChatAppearance(true)
+    setChatAppearanceError('')
+    setChatAppearanceSuccess('')
+    try {
+      const response = await userService.updateChatAppearance({
+        backgroundColor: chatAppearance.backgroundColor,
+        textColor: chatAppearance.textColor,
+      })
+      setChatAppearance({ ...DEFAULT_CHAT_APPEARANCE, ...response.data.chatAppearance })
+      setChatAppearanceSuccess(t('Your private chat appearance was saved.'))
+    } catch (requestError) {
+      setChatAppearanceError(requestError.response?.data?.message || requestError.message || t('Unable to save private chat preferences.'))
+    } finally {
+      setSavingChatAppearance(false)
+    }
+  }
+
+  async function uploadChatBackground(event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    setChatAppearanceError('')
+    setChatAppearanceSuccess('')
+    if (file.size > 5 * 1024 * 1024) {
+      setChatAppearanceError(t('Choose an image smaller than 5 MB.'))
+      return
+    }
+
+    setUploadingChatBackground(true)
+    try {
+      const response = await userService.uploadChatBackground(file)
+      setChatAppearance({ ...DEFAULT_CHAT_APPEARANCE, ...response.data.chatAppearance })
+      const imageResponse = await userService.getChatBackgroundImage()
+      replaceChatBackgroundUrl(URL.createObjectURL(imageResponse.data))
+      setChatAppearanceSuccess(t('Your private chat background image was uploaded.'))
+    } catch (requestError) {
+      setChatAppearanceError(requestError.response?.data?.message || requestError.message || t('Unable to upload the background image.'))
+    } finally {
+      setUploadingChatBackground(false)
+    }
+  }
+
+  async function clearChatBackground() {
+    setChatAppearanceError('')
+    setChatAppearanceSuccess('')
+    try {
+      const response = await userService.deleteChatBackground()
+      setChatAppearance({ ...DEFAULT_CHAT_APPEARANCE, ...response.data.chatAppearance })
+      replaceChatBackgroundUrl('')
+      setChatAppearanceSuccess(t('Your private chat background image was removed.'))
+    } catch (requestError) {
+      setChatAppearanceError(requestError.response?.data?.message || requestError.message || t('Unable to remove the background image.'))
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -437,11 +545,93 @@ function PrivateMessagesPage() {
 
   return (
     <section className="private-messages-page">
-      <header className="mb-4">
-        <h1 className="h3 mb-1">{t('Private messages')}</h1>
-        <p className="text-secondary mb-0">{t('Find students and lecturers to start a private conversation.')}</p>
+      <header className="mb-4 d-flex flex-wrap align-items-start justify-content-between gap-2">
+        <div>
+          <h1 className="h3 mb-1">{t('Private messages')}</h1>
+          <p className="text-secondary mb-0">{t('Find students and lecturers to start a private conversation.')}</p>
+        </div>
+        <button
+          aria-controls="private-chat-appearance"
+          aria-expanded={chatAppearanceOpen}
+          className="btn btn-outline-primary btn-sm"
+          onClick={() => setChatAppearanceOpen((open) => !open)}
+          type="button"
+        >
+          {t(chatAppearanceOpen ? 'Close chat appearance' : 'Customize chat appearance')}
+        </button>
       </header>
       {error && <div className="alert alert-danger" role="alert">{t(error)}</div>}
+      {chatAppearanceOpen && (
+        <section className="card mb-4" id="private-chat-appearance" aria-labelledby="private-chat-appearance-heading">
+          <div className="card-body">
+            <h2 className="h5 mb-1" id="private-chat-appearance-heading">{t('Your private chat appearance')}</h2>
+            <p className="text-secondary mb-3">{t('These settings only change how private messages look on your account. Other participants keep their own settings.')}</p>
+            {chatAppearanceError && <div className="alert alert-danger" role="alert">{t(chatAppearanceError)}</div>}
+            {chatAppearanceSuccess && <div className="alert alert-success" role="status">{chatAppearanceSuccess}</div>}
+            <form onSubmit={saveChatAppearance}>
+              <div className="row g-3 align-items-end">
+                <div className="col-sm-6 col-lg-4">
+                  <label className="form-label fw-semibold" htmlFor="private-chat-background-color">{t('Chat background color')}</label>
+                  <input
+                    aria-label={t('Chat background color')}
+                    className="form-control form-control-color"
+                    id="private-chat-background-color"
+                    onChange={(event) => {
+                      setChatAppearance((current) => ({ ...current, backgroundColor: event.target.value }))
+                      setChatAppearanceSuccess('')
+                    }}
+                    type="color"
+                    value={chatAppearance.backgroundColor}
+                  />
+                </div>
+                <div className="col-sm-6 col-lg-4">
+                  <label className="form-label fw-semibold" htmlFor="private-chat-text-color">{t('Chat text color')}</label>
+                  <input
+                    aria-label={t('Chat text color')}
+                    className="form-control form-control-color"
+                    id="private-chat-text-color"
+                    onChange={(event) => {
+                      setChatAppearance((current) => ({ ...current, textColor: event.target.value }))
+                      setChatAppearanceSuccess('')
+                    }}
+                    type="color"
+                    value={chatAppearance.textColor}
+                  />
+                </div>
+                <div className="col-12 col-lg-4">
+                  <label className="form-label fw-semibold" htmlFor="private-chat-background-image">{t('Chat background image')}</label>
+                  <input
+                    accept="image/jpeg,image/png,image/webp"
+                    className="form-control"
+                    disabled={uploadingChatBackground}
+                    id="private-chat-background-image"
+                    onChange={uploadChatBackground}
+                    type="file"
+                  />
+                  <div className="form-text">{t('JPEG, PNG, or WebP, up to 5 MB. Only you can access this image.')}</div>
+                </div>
+                {(chatBackgroundUrl || chatAppearance.hasBackgroundImage) && (
+                  <div className="col-12 d-flex align-items-center gap-3">
+                    {chatBackgroundUrl && <img
+                      alt={t('Your private chat background preview')}
+                      className="private-chat-background-preview"
+                      src={chatBackgroundUrl}
+                    />}
+                    <button className="btn btn-outline-danger btn-sm" disabled={uploadingChatBackground} onClick={() => void clearChatBackground()} type="button">
+                      {t('Remove background image')}
+                    </button>
+                  </div>
+                )}
+                <div className="col-12">
+                  <button className="btn btn-primary" disabled={savingChatAppearance || uploadingChatBackground} type="submit">
+                    {t(savingChatAppearance ? 'Saving…' : 'Save chat colors')}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </section>
+      )}
       <div className="card overflow-hidden private-messages-card">
         <div className="row g-0 private-messages-layout" style={{ minHeight: '34rem' }}>
           <aside className="col-12 col-lg-4 col-xl-3 border-end private-messages-sidebar">
@@ -554,6 +744,7 @@ function PrivateMessagesPage() {
               : <ChatWindow
                 currentUserId={currentUserId}
                 appearance="private"
+                chatAppearance={{ ...chatAppearance, backgroundImageUrl: chatBackgroundUrl }}
                 disabled={!activeId || activeConversation?.blocked}
                 draft={draft}
                 file={file}

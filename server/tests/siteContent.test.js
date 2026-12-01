@@ -5,13 +5,31 @@ const { validatePostInput } = require('../validators/postValidator');
 const { validateMaintenance } = require('../validators/maintenanceValidator');
 const University = require('../models/University');
 
-test('appearance validation accepts only six-digit hex colors', () => {
+test('appearance validation accepts only six-digit hex colors and bounded image brightness', () => {
   assert.deepEqual(validateAppearance({
     primaryColor: '#1A2b3C',
     backgroundColor: '#f4f7fb',
+    headerBackgroundColor: '#ffffff',
+    headerTextColor: '#1E293B',
+    footerBackgroundColor: '#f8fafc',
+    footerTextColor: '#475569',
+    cardBackgroundColor: '#ffffff',
+    textColor: '#1e293b',
+    imageBrightness: 120,
+    animationsEnabled: false,
+    transitionDuration: 400,
   }).value, {
     primaryColor: '#1a2b3c',
     backgroundColor: '#f4f7fb',
+    headerBackgroundColor: '#ffffff',
+    headerTextColor: '#1e293b',
+    footerBackgroundColor: '#f8fafc',
+    footerTextColor: '#475569',
+    cardBackgroundColor: '#ffffff',
+    textColor: '#1e293b',
+    imageBrightness: 120,
+    animationsEnabled: false,
+    transitionDuration: 400,
   });
 
   assert.match(validateAppearance({
@@ -23,6 +41,13 @@ test('appearance validation accepts only six-digit hex colors', () => {
     backgroundColor: '#000000',
     customCss: 'body {}',
   }).error, /supported/);
+  assert.match(validateAppearance({ imageBrightness: 151 }).error, /between 50 and 150/);
+  assert.match(validateAppearance({ imageBrightness: 90.5 }).error, /whole number/);
+  assert.match(validateAppearance({ animationsEnabled: 'false' }).error, /boolean/);
+  assert.match(validateAppearance({ transitionDuration: 1001 }).error, /between 0 and 1000/);
+  assert.deepEqual(validateAppearance({ headerBackgroundColor: null }).value, {
+    headerBackgroundColor: null,
+  });
 })
 
 test('appearance validation accepts bounded website content and safe image URLs', () => {

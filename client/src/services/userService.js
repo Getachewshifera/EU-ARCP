@@ -8,6 +8,25 @@ const userService = {
   getProfile() {
     return api.get('/users/me')
   },
+  getChatAppearance() {
+    return api.get('/users/me/chat-appearance')
+  },
+  updateChatAppearance(data) {
+    return api.patch('/users/me/chat-appearance', data)
+  },
+  uploadChatBackground(file) {
+    const formData = new FormData()
+    formData.append('image', file)
+    return api.post('/users/me/chat-appearance/image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+  getChatBackgroundImage() {
+    return api.get('/users/me/chat-appearance/image', { responseType: 'blob' })
+  },
+  deleteChatBackground() {
+    return api.delete('/users/me/chat-appearance/image')
+  },
   updateProfile(data) {
     return api.patch('/users/me', data)
   },

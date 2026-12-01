@@ -19,8 +19,46 @@ const { validateUserUpdate } = require('../validators/userValidator');
 const { normalizeUserProfileUpdate } = require('../validators/userProfileValidator');
 const { hashPassword, verifyPassword } = require('../utils/password');
 const { validatePasswordPolicy } = require('../services/passwordService');
-const { avatarDirectory } = require('../middleware/uploadMiddleware');
+const { avatarDirectory, chatBackgroundDirectory } = require('../middleware/uploadMiddleware');
 const { removeMaterialObject } = require('../services/fileService');
+const { validateChatAppearance } = require('../validators/chatAppearanceValidator');
+
+const CHAT_BACKGROUND_TYPES = new Map([
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.png', 'image/png'],
+  ['.webp', 'image/webp'],
+]);
+
+function isValidChatBackground(buffer, extension) {
+  if (extension === '.jpg' || extension === '.jpeg') {
+    return buffer.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+  }
+  if (extension === '.png') {
+    return buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  }
+  return extension === '.webp'
+    && buffer.length >= 12
+    && buffer.toString('ascii', 0, 4) === 'RIFF'
+    && buffer.toString('ascii', 8, 12) === 'WEBP';
+}
+
+function getChatAppearance(user) {
+  return {
+    backgroundColor: user.chatAppearance?.backgroundColor || '#dce8d3',
+    textColor: user.chatAppearance?.textColor || '#182318',
+    hasBackgroundImage: Boolean(user.chatAppearance?.backgroundImage),
+  };
+}
+
+async function removeChatBackground(filename) {
+  if (typeof filename !== 'string' || !/^[a-f\d-]{36}\.(?:jpe?g|png|webp)$/i.test(filename)) return;
+  try {
+    await fs.unlink(path.join(chatBackgroundDirectory, filename));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
 
 function safeUser(user) {
   const record = user.toObject ? user.toObject() : { ...user };
@@ -29,13 +67,14 @@ function safeUser(user) {
   delete record.otpExpiresAt;
   delete record.resetTokenHash;
   delete record.resetTokenExpiresAt;
+  delete record.chatAppearance;
   return record;
 }
 
 async function listUsers(request, response, next) {
   try {
     const users = await User.find()
-      .select('-password -otpHash -otpExpiresAt -resetTokenHash -resetTokenExpiresAt -otpPurpose -otpAttempts -otpLockedUntil')
+      .select('-password -otpHash -otpExpiresAt -resetTokenHash -resetTokenExpiresAt -otpPurpose -otpAttempts -otpLockedUntil -chatAppearance')
       .populate('university', 'name')
       .populate('college', 'name')
       .populate('department', 'name')
@@ -190,6 +229,7 @@ async function deleteUser(request, response, next) {
       RegistrationRequest.deleteMany({ user: userId }),
       RegistrationRequest.updateMany({ reviewedBy: userId }, { $unset: { reviewedBy: '' } }),
     ]);
+    await removeChatBackground(user.chatAppearance?.backgroundImage);
     await user.deleteOne();
     await ActivityLog.create({
       actor: request.user._id,
@@ -215,6 +255,110 @@ async function getCurrentUser(request, response, next) {
       .populate('program', 'name');
     if (!user) return response.status(404).json({ message: 'User was not found.' });
     return response.json({ user: safeUser(user) });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function getCurrentChatAppearance(request, response, next) {
+  try {
+    const user = await User.findById(request.user._id).select('chatAppearance');
+    if (!user) return response.status(404).json({ message: 'User was not found.' });
+    return response.json({ chatAppearance: getChatAppearance(user) });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function updateCurrentChatAppearance(request, response, next) {
+  const validation = validateChatAppearance(request.body);
+  if (validation.error) return response.status(400).json({ message: validation.error });
+
+  try {
+    const user = await User.findById(request.user._id);
+    if (!user) return response.status(404).json({ message: 'User was not found.' });
+    for (const [field, value] of Object.entries(validation.value)) {
+      user.set(`chatAppearance.${field}`, value);
+    }
+    await user.save();
+    return response.json({ chatAppearance: getChatAppearance(user) });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function uploadCurrentChatBackground(request, response, next) {
+  if (!request.file) return response.status(400).json({ message: 'Choose a JPEG, PNG, or WebP background image.' });
+  try {
+    const extension = path.extname(request.file.filename).toLowerCase();
+    const image = await fs.readFile(request.file.path);
+    if (CHAT_BACKGROUND_TYPES.get(extension) !== request.file.mimetype
+      || !isValidChatBackground(image, extension)) {
+      await removeChatBackground(request.file.filename);
+      return response.status(400).json({ message: 'The chat background is not a valid JPEG, PNG, or WebP image.' });
+    }
+
+    const user = await User.findById(request.user._id);
+    if (!user) {
+      await removeChatBackground(request.file.filename);
+      return response.status(404).json({ message: 'User was not found.' });
+    }
+    const previousImage = user.chatAppearance?.backgroundImage;
+    user.set('chatAppearance.backgroundImage', request.file.filename);
+    await user.save();
+    if (previousImage && previousImage !== request.file.filename) {
+      try {
+        await removeChatBackground(previousImage);
+      } catch (cleanupError) {
+        console.error('Unable to remove a replaced private chat background:', cleanupError.message);
+      }
+    }
+    return response.status(201).json({ chatAppearance: getChatAppearance(user) });
+  } catch (error) {
+    try {
+      await removeChatBackground(request.file.filename);
+    } catch (cleanupError) {
+      console.error('Unable to remove a failed private chat background upload:', cleanupError.message);
+    }
+    return next(error);
+  }
+}
+
+async function getCurrentChatBackground(request, response, next) {
+  try {
+    const user = await User.findById(request.user._id).select('chatAppearance.backgroundImage');
+    const filename = user?.chatAppearance?.backgroundImage;
+    if (!filename || !/^[a-f\d-]{36}\.(?:jpe?g|png|webp)$/i.test(filename)) {
+      return response.sendStatus(404);
+    }
+    const extension = path.extname(filename).toLowerCase();
+    response.set('Cache-Control', 'private, no-store');
+    response.type(CHAT_BACKGROUND_TYPES.get(extension));
+    return response.sendFile(path.join(chatBackgroundDirectory, filename), (error) => {
+      if (!error) return;
+      if (error.code === 'ENOENT') return response.sendStatus(404);
+      return next(error);
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function deleteCurrentChatBackground(request, response, next) {
+  try {
+    const user = await User.findById(request.user._id);
+    if (!user) return response.status(404).json({ message: 'User was not found.' });
+    const previousImage = user.chatAppearance?.backgroundImage;
+    user.set('chatAppearance.backgroundImage', null);
+    await user.save();
+    if (previousImage) {
+      try {
+        await removeChatBackground(previousImage);
+      } catch (cleanupError) {
+        console.error('Unable to remove a cleared private chat background:', cleanupError.message);
+      }
+    }
+    return response.json({ chatAppearance: getChatAppearance(user) });
   } catch (error) {
     return next(error);
   }
@@ -358,5 +502,18 @@ async function uploadProfilePhoto(request, response, next) {
   }
 }
 
-module.exports = { listUsers, updateUser, deleteUser, getCurrentUser, updateCurrentUser, changePassword, uploadProfilePhoto };
+module.exports = {
+  listUsers,
+  updateUser,
+  deleteUser,
+  getCurrentUser,
+  getCurrentChatAppearance,
+  updateCurrentChatAppearance,
+  uploadCurrentChatBackground,
+  getCurrentChatBackground,
+  deleteCurrentChatBackground,
+  updateCurrentUser,
+  changePassword,
+  uploadProfilePhoto,
+};
 

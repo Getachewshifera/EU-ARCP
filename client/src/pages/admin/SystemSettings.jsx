@@ -26,12 +26,34 @@ const WEBSITE_CONTENT_FIELDS = [
   { name: 'aboutTaglineDescription', label: 'About tagline description', maxLength: 300, rows: 2 },
 ]
 
+const APPEARANCE_COLOR_FIELDS = [
+  { name: 'primaryColor', label: 'Primary system color', defaultColor: '#2563eb' },
+  { name: 'backgroundColor', label: 'Page background color', defaultColor: '#f4f7fb' },
+  { name: 'headerBackgroundColor', label: 'Header background color', defaultColor: '#ffffff' },
+  { name: 'headerTextColor', label: 'Header text color', defaultColor: '#1e293b' },
+  { name: 'footerBackgroundColor', label: 'Footer background color', defaultColor: '#ffffff' },
+  { name: 'footerTextColor', label: 'Footer text color', defaultColor: '#475569' },
+  { name: 'cardBackgroundColor', label: 'Box and card background color', defaultColor: '#ffffff' },
+  { name: 'textColor', label: 'Main text color', defaultColor: '#1e293b' },
+]
+
+function getAppearanceForm(appearance) {
+  return {
+    ...Object.fromEntries(
+      APPEARANCE_COLOR_FIELDS.map(({ name, defaultColor }) => [
+        name,
+        appearance[name] || DEFAULT_APPEARANCE[name] || defaultColor,
+      ]),
+    ),
+    imageBrightness: appearance.imageBrightness ?? DEFAULT_APPEARANCE.imageBrightness,
+    animationsEnabled: appearance.animationsEnabled ?? DEFAULT_APPEARANCE.animationsEnabled,
+    transitionDuration: appearance.transitionDuration ?? DEFAULT_APPEARANCE.transitionDuration,
+  }
+}
+
 function AppearanceSettings({ appearance, appearanceError, updateAppearance }) {
   const { t } = useLanguage()
-  const [form, setForm] = useState(() => ({
-    primaryColor: appearance.primaryColor || DEFAULT_APPEARANCE.primaryColor,
-    backgroundColor: appearance.backgroundColor || DEFAULT_APPEARANCE.backgroundColor,
-  }))
+  const [form, setForm] = useState(() => getAppearanceForm(appearance))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -48,8 +70,10 @@ function AppearanceSettings({ appearance, appearanceError, updateAppearance }) {
     setSuccess('')
     try {
       await updateAppearance({
-        primaryColor: form.primaryColor,
-        backgroundColor: form.backgroundColor,
+        ...form,
+        imageBrightness: Number(form.imageBrightness),
+        animationsEnabled: form.animationsEnabled,
+        transitionDuration: Number(form.transitionDuration),
       })
       setSuccess('Appearance settings saved and applied across the site.')
     } catch (requestError) {
@@ -64,38 +88,108 @@ function AppearanceSettings({ appearance, appearanceError, updateAppearance }) {
       <div className="card-body">
         <div className="mb-4">
           <h2 className="h5 mb-1" id="appearance-heading">{t('Site appearance')}</h2>
-          <p className="text-secondary mb-0">{t('These colors apply globally. The background color is used in light mode.')}</p>
+          <p className="text-secondary mb-0">{t('Customize light-mode site colors, homepage hero-image brightness, and motion settings. Dark mode retains a high-contrast palette. Animation and transition duration ranges from 0 to 1000 ms.')}</p>
         </div>
         {appearanceError && <div className="alert alert-warning" role="status">{appearanceError}</div>}
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
         {success && <div className="alert alert-success" role="status">{success}</div>}
         <form onSubmit={saveAppearance}>
           <div className="row g-3 align-items-end">
-            <div className="col-sm-6 col-lg-4">
-              <label className="form-label fw-semibold" htmlFor="site-primary-color">{t('Primary system color')}</label>
-              <div className="input-group">
-                <input aria-label="Primary system color" className="form-control form-control-color" id="site-primary-color" name="primaryColor" onChange={updateField} type="color" value={form.primaryColor} />
-                <span className="input-group-text">{form.primaryColor}</span>
+            {APPEARANCE_COLOR_FIELDS.map(({ name, label }) => (
+              <div className="col-sm-6 col-lg-3" key={name}>
+                <label className="form-label fw-semibold" htmlFor={`site-${name}`}>{t(label)}</label>
+                <div className="input-group">
+                  <input aria-label={t(label)} className="form-control form-control-color" id={`site-${name}`} name={name} onChange={updateField} type="color" value={form[name]} />
+                  <span className="input-group-text">{form[name]}</span>
+                </div>
+              </div>
+            ))}
+            <div className="col-12 col-lg-6">
+              <label className="form-label fw-semibold" htmlFor="site-image-brightness">
+                {t('Home hero image brightness')}: {form.imageBrightness}%
+              </label>
+              <input
+                aria-label={t('Home hero image brightness')}
+                className="form-range"
+                id="site-image-brightness"
+                max="150"
+                min="50"
+                name="imageBrightness"
+                onChange={updateField}
+                step="1"
+                type="range"
+                value={form.imageBrightness}
+              />
+            </div>
+            <div className="col-12 col-lg-6">
+              <div className="form-check form-switch">
+                <input
+                  checked={form.animationsEnabled}
+                  className="form-check-input"
+                  id="site-animations-enabled"
+                  name="animationsEnabled"
+                  onChange={(event) => {
+                    setForm((current) => ({ ...current, animationsEnabled: event.target.checked }))
+                    setSuccess('')
+                  }}
+                  type="checkbox"
+                />
+                <label className="form-check-label fw-semibold" htmlFor="site-animations-enabled">
+                  {t('Enable site animations and transitions')}
+                </label>
               </div>
             </div>
-            <div className="col-sm-6 col-lg-4">
-              <label className="form-label fw-semibold" htmlFor="site-background-color">{t('Light background color')}</label>
-              <div className="input-group">
-                <input aria-label="Light background color" className="form-control form-control-color" id="site-background-color" name="backgroundColor" onChange={updateField} type="color" value={form.backgroundColor} />
-                <span className="input-group-text">{form.backgroundColor}</span>
-              </div>
+            <div className="col-12 col-lg-6">
+              <label className="form-label fw-semibold" htmlFor="site-transition-duration">
+                {t('Animation and transition duration')}: {form.transitionDuration} ms
+              </label>
+              <input
+                aria-label={t('Animation and transition duration')}
+                className="form-range"
+                disabled={!form.animationsEnabled}
+                id="site-transition-duration"
+                max="1000"
+                min="0"
+                name="transitionDuration"
+                onChange={updateField}
+                step="25"
+                type="range"
+                value={form.transitionDuration}
+              />
             </div>
-            <div className="col-lg-4 d-flex gap-2">
+            <div className="col-12 d-flex flex-wrap gap-2">
               <button className="btn btn-primary" disabled={saving} type="submit">{t(saving ? 'Saving…' : 'Save appearance')}</button>
-              <button className="btn btn-outline-secondary" onClick={() => { setForm(DEFAULT_APPEARANCE); setSuccess('') }} type="button">{t('Use defaults')}</button>
+              <button className="btn btn-outline-secondary" onClick={() => { setForm(getAppearanceForm(DEFAULT_APPEARANCE)); setSuccess('') }} type="button">{t('Use defaults')}</button>
             </div>
           </div>
         </form>
-        <div className="appearance-preview mt-4" style={{ '--preview-primary': form.primaryColor, '--preview-background': form.backgroundColor }}>
+        <div
+          className="appearance-preview mt-4"
+          style={{
+            '--preview-primary': form.primaryColor,
+            '--preview-background': form.backgroundColor,
+            '--preview-header-background': form.headerBackgroundColor,
+            '--preview-header-text': form.headerTextColor,
+            '--preview-footer-background': form.footerBackgroundColor,
+            '--preview-footer-text': form.footerTextColor,
+            '--preview-card-background': form.cardBackgroundColor,
+            '--preview-text': form.textColor,
+            '--preview-image-brightness': `${form.imageBrightness}%`,
+          }}
+        >
           <span className="badge">{t('Preview')}</span>
-          <h3 className="h5 mt-3 mb-1">{t('A consistent look across the platform')}</h3>
-          <p className="mb-3">{t('The primary color updates links, buttons, and highlights.')}</p>
-          <button className="btn btn-primary btn-sm" type="button">Example action</button>
+          <div className="appearance-preview-header mt-3">{t('Header preview')}</div>
+          <div className="appearance-preview-card">
+            <h3 className="h5 mb-1">{t('A consistent look across the platform')}</h3>
+            <p className="mb-3">{t('The primary color updates links, buttons, and highlights.')}</p>
+            <button className="btn btn-primary btn-sm" type="button">Example action</button>
+            <img
+              alt={t('Brightness preview')}
+              className="appearance-preview-image"
+              src={appearance.heroImageUrl || DEFAULT_APPEARANCE.heroImageUrl}
+            />
+          </div>
+          <div className="appearance-preview-footer">{t('Footer preview')}</div>
         </div>
       </div>
     </section>
@@ -580,7 +674,12 @@ function SystemSettings() {
         <p className="text-secondary mb-0">{t('Manage the platform appearance and other system values.')}</p>
       </div>
       <AppearanceSettings
-        key={`${appearance.primaryColor}-${appearance.backgroundColor}`}
+        key={[
+          ...APPEARANCE_COLOR_FIELDS.map(({ name }) => appearance[name]),
+          appearance.imageBrightness,
+          appearance.animationsEnabled,
+          appearance.transitionDuration,
+        ].join('-')}
         appearance={appearance}
         appearanceError={appearanceError}
         updateAppearance={updateAppearance}

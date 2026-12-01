@@ -37,9 +37,21 @@ function applyThemeToDOM(theme, primaryColor) {
   }
 }
 
-function applyAppearanceToDOM(appearance) {
+function applyAppearanceToDOM(appearance, theme) {
   if (typeof document === 'undefined') return
-  const { primaryColor, backgroundColor } = appearance
+  const {
+    primaryColor,
+    backgroundColor,
+    headerBackgroundColor,
+    headerTextColor,
+    footerBackgroundColor,
+    footerTextColor,
+    cardBackgroundColor,
+    textColor,
+    imageBrightness,
+    animationsEnabled,
+    transitionDuration,
+  } = appearance
   const primaryRgb = primaryColor.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16)).join(', ')
   const root = document.documentElement
   const backgroundRgb = appearance.backgroundColor.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16)).join(', ')
@@ -47,8 +59,37 @@ function applyAppearanceToDOM(appearance) {
   root.style.setProperty('--site-primary-rgb', primaryRgb)
   root.style.setProperty('--site-background-color', backgroundColor)
   root.style.setProperty('--site-background-rgb', backgroundRgb)
+  const optionalColors = {
+    '--site-header-background-color': headerBackgroundColor,
+    '--site-header-text-color': headerTextColor,
+    '--site-navbar-brand-color': headerTextColor,
+    '--site-footer-background-color': footerBackgroundColor,
+    '--site-footer-text-color': footerTextColor,
+    '--site-card-background-color': cardBackgroundColor,
+    '--site-text-color': textColor,
+  }
+  for (const [property, value] of Object.entries(optionalColors)) {
+    if (theme !== 'dark' && /^#[0-9a-f]{6}$/i.test(value || '')) {
+      root.style.setProperty(property, value)
+    } else {
+      root.style.removeProperty(property)
+    }
+  }
+  root.style.setProperty('--site-image-brightness', `${imageBrightness}%`)
+  root.dataset.siteMotion = animationsEnabled === false ? 'off' : 'on'
+  root.style.setProperty(
+    '--site-transition-duration',
+    animationsEnabled === false ? '0ms' : `${transitionDuration}ms`,
+  )
   root.style.setProperty('--bs-primary', primaryColor)
   root.style.setProperty('--bs-primary-rgb', primaryRgb)
+  if (theme !== 'dark' && /^#[0-9a-f]{6}$/i.test(textColor || '')) {
+    root.style.setProperty('--bs-body-color', textColor)
+    root.style.setProperty('--bs-secondary-color', textColor)
+  } else {
+    root.style.removeProperty('--bs-body-color')
+    root.style.removeProperty('--bs-secondary-color')
+  }
 }
 
 export function ThemeProvider({ children }) {
@@ -108,8 +149,8 @@ export function ThemeProvider({ children }) {
   }, [theme, appearance.primaryColor])
 
   useEffect(() => {
-    applyAppearanceToDOM(appearance)
-  }, [appearance])
+    applyAppearanceToDOM(appearance, theme)
+  }, [appearance, theme])
 
   useEffect(() => {
     if (typeof document === 'undefined') return
