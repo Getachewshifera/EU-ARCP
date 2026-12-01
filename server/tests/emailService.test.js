@@ -1,0 +1,103 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const nodemailer = require('nodemailer');
+const { hashOTP, saveAndSendOtp } = require('../services/otpService');
+const {
+  sendActivationEmail,
+  sendTestEmail,
+  sendOtpEmail,
+  verifySmtpConnection,
+} = require('../services/emailService');
+
+test('Brevo mail service verifies SMTP and sends branded text and HTML emails to user records', async (t) => {
+  const settingNames = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'];
+  const originalSettings = Object.fromEntries(settingNames.map((name) => [name, process.env[name]]));
+  Object.assign(process.env, {
+    SMTP_HOST: 'smtp-relay.brevo.com',
+    SMTP_PORT: '587',
+    SMTP_SECURE: 'false',
+    SMTP_USER: 'brevo-smtp-login',
+    SMTP_PASS: 'brevo-smtp-key-for-test-only',
+    SMTP_FROM: 'Personal Sender <verified@example.com>',
+  });
+
+  const sentMessages = [];
+  let rejectNextRecipient = false;
+  const transport = {
+    async verify() {
+      return true;
+    },
+    async sendMail(message) {
+      sentMessages.push(message);
+      if (rejectNextRecipient) {
+        return { accepted: [], rejected: [message.to], messageId: `test-${sentMessages.length}` };
+      }
+      return { accepted: [message.to], messageId: `test-${sentMessages.length}` };
+    },
+  };
+  const createTransport = t.mock.method(nodemailer, 'createTransport', (options) => {
+    transport.options = options;
+    return transport;
+  });
+
+  try {
+    assert.equal(await verifySmtpConnection(), true);
+    assert.deepEqual(transport.options, {
+      host: 'smtp-relay.brevo.com',
+      port: 587,
+      secure: false,
+      auth: { user: 'brevo-smtp-login', pass: 'brevo-smtp-key-for-test-only' },
+    });
+
+    const registrationUser = {
+      email: 'student.registered@example.com',
+      async save() {},
+    };
+    await saveAndSendOtp(registrationUser, 'registration');
+    const registrationMessage = sentMessages[0];
+    const registrationCode = registrationMessage.text.match(/code is: (\d{6})/);
+    assert.ok(registrationCode);
+    assert.equal(registrationMessage.to, registrationUser.email);
+    assert.equal(registrationUser.otpHash, hashOTP(registrationCode[1]));
+    assert.match(registrationMessage.subject, /EUARCP/i);
+    assert.match(registrationMessage.text, /expires in 5 minutes/i);
+    assert.match(registrationMessage.text, /never share/i);
+    assert.match(registrationMessage.html, /EUARCP/);
+    assert.match(registrationMessage.html, /six-digit verification code/i);
+    assert.deepEqual(registrationMessage.from, { name: 'EUARCP', address: 'verified@example.com' });
+
+    const resetUser = { email: 'student.reset@example.net', async save() {} };
+    await saveAndSendOtp(resetUser, 'password-reset');
+    assert.equal(sentMessages[1].to, resetUser.email);
+    assert.match(sentMessages[1].subject, /password reset/i);
+    assert.ok(sentMessages[1].html);
+
+    await sendActivationEmail(registrationUser, 'student-123', 'TempPass1!', 'student');
+    assert.equal(sentMessages[2].to, registrationUser.email);
+    assert.match(sentMessages[2].text, /EUARCP/);
+    assert.ok(sentMessages[2].html);
+
+    await sendTestEmail('smtp-test@example.org');
+    assert.equal(sentMessages[3].to, 'smtp-test@example.org');
+    assert.equal(createTransport.mock.callCount(), 1);
+    assert.ok(sentMessages.every((message) => message.from.name === 'EUARCP'));
+
+    await assert.rejects(
+      sendOtpEmail({ email: '' }, '123456', 'registration'),
+      (error) => error.code === 'EENVELOPE',
+    );
+    assert.equal(sentMessages.length, 4);
+
+    rejectNextRecipient = true;
+    await assert.rejects(
+      sendTestEmail('rejected@example.org'),
+      (error) => error.code === 'EENVELOPE',
+    );
+    assert.equal(sentMessages[4].to, 'rejected@example.org');
+  } finally {
+    for (const [name, value] of Object.entries(originalSettings)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});

@@ -127,6 +127,7 @@ async function register(request, response, next) {
     }
 
     let registrationRecord = null;
+    let createdUser = null;
     const generatedUsername = await generateUniqueUsername({ role, identityId });
     const temporaryPassword = generatePassword(14);
     const profilePhoto = request.file ? request.file.filename : (typeof payload.profilePhoto === 'string' ? payload.profilePhoto.trim() : '');
@@ -137,7 +138,7 @@ async function register(request, response, next) {
     }
 
     try {
-      const user = await User.create({
+      createdUser = await User.create({
         firstName,
         middleName,
         lastName,
@@ -160,11 +161,11 @@ async function register(request, response, next) {
         phone: phone || undefined,
         profilePhoto: profilePhoto || undefined,
         isActive: true,
-        emailVerified: true,
+        emailVerified: false,
       });
 
       registrationRecord = await RegistrationRequest.create({
-        user: user._id,
+        user: createdUser._id,
         firstName,
         middleName,
         lastName,
@@ -180,10 +181,12 @@ async function register(request, response, next) {
         status: 'submitted',
       });
 
+      await saveAndSendOtp(createdUser, 'registration');
+
       let emailDeliveryFailed = false;
       try {
-        await sendActivationEmail(email, generatedUsername, temporaryPassword, role);
-      } catch (emailError) {
+        await sendActivationEmail(createdUser, generatedUsername, temporaryPassword, role);
+      } catch {
         emailDeliveryFailed = true;
       }
 
@@ -191,19 +194,21 @@ async function register(request, response, next) {
         username: generatedUsername,
         email,
         temporaryPassword,
-        activationExpiresAt: user.activationExpiresAt.toISOString(),
-        expiresAt: user.activationExpiresAt.toISOString(),
+        activationExpiresAt: createdUser.activationExpiresAt.toISOString(),
+        expiresAt: createdUser.activationExpiresAt.toISOString(),
+        emailVerified: createdUser.emailVerified,
         status: 'PENDING_ACTIVATION',
         requiresPasswordChange: true,
         emailDeliveryFailed,
         message: emailDeliveryFailed
-          ? 'Registration submitted successfully. Email delivery is unavailable, but your activation credentials are shown below.'
-          : 'Registration submitted successfully. Use your temporary username and password to activate your account within five minutes.',
+          ? 'A verification code was sent to your registered email. Your activation credentials will be shown after verification.'
+          : 'A verification code and activation details were sent to your registered email.',
         registrationId: String(registrationRecord._id),
       });
     } catch (error) {
       if (request.file) await fs.unlink(request.file.path).catch(() => {});
       if (registrationRecord) await RegistrationRequest.deleteOne({ _id: registrationRecord._id }).catch(() => {});
+      if (createdUser) await User.deleteOne({ _id: createdUser._id });
       if (error?.code === 11000) {
         return response.status(409).json({ message: 'This email or identity ID has already been used.' });
       }
@@ -294,14 +299,17 @@ async function activateAccount(request, response, next) {
     if (user.status !== 'PENDING_ACTIVATION') {
       return response.status(403).json({ message: 'This account is not pending activation.' });
     }
-    if (!(await verifyPassword(currentPassword, user.password))) {
-      return response.status(401).json({ message: 'The current password is incorrect.' });
-    }
     if (user.activationExpiresAt && new Date(user.activationExpiresAt).getTime() <= Date.now()) {
       user.status = 'EXPIRED';
       user.isActive = false;
       await user.save();
       return response.status(403).json({ message: 'The activation deadline has passed. Please contact support.' });
+    }
+    if (!user.emailVerified) {
+      return response.status(403).json({ message: 'Verify your email address before activating your account.' });
+    }
+    if (!(await verifyPassword(currentPassword, user.password))) {
+      return response.status(401).json({ message: 'The current password is incorrect.' });
     }
 
     user.password = await hashPassword(newPassword);
@@ -333,6 +341,9 @@ async function verifyOtp(request, response, next) {
     const user = await User.findOne(purpose === 'password-reset' ? { username } : { email })
       .select('+otpHash +otpExpiresAt');
     if (!user) {
+      return response.status(400).json({ message: 'The verification code is invalid or expired.' });
+    }
+    if (purpose === 'registration' && (user.status !== 'PENDING_ACTIVATION' || user.emailVerified)) {
       return response.status(400).json({ message: 'The verification code is invalid or expired.' });
     }
     if (purpose === 'password-reset' && (user.status !== 'ACTIVE' || user.isActive === false)) {

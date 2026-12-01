@@ -318,6 +318,8 @@ async function changePassword(request, response, next) {
       return response.status(400).json({ message: 'Current password is incorrect.' });
     }
     user.password = await hashPassword(newPassword);
+    user.mustChangePassword = false;
+    user.passwordChangedAt = new Date();
     await user.save();
     return response.json({ message: 'Password changed successfully.' });
   } catch (error) {

@@ -1,14 +1,9 @@
 // Purpose: One-time code creation and verification.
-const crypto = require('crypto');
 const { hashSecret } = require('../utils/password');
+const { generateOTP } = require('../utils/generateOTP');
 const { sendOtpEmail } = require('./emailService');
 
 const OTP_LIFETIME_MS = 5 * 60 * 1000;
-
-function generateOTP(length = 6) {
-  const value = Number.isInteger(length) && length > 0 ? length : 6;
-  return Array.from({ length: value }, () => crypto.randomInt(0, 10)).join('');
-}
 
 function hashOTP(value) {
   return hashSecret(String(value));

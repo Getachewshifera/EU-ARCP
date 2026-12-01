@@ -181,6 +181,9 @@ function AccountSecuritySettings() {
   const [resetSending, setResetSending] = useState(false)
   const [resetError, setResetError] = useState('')
   const [resetNotice, setResetNotice] = useState('')
+  const [resetCredentials, setResetCredentials] = useState(null)
+  const [showTemporaryPassword, setShowTemporaryPassword] = useState(false)
+  const [temporaryPasswordCopied, setTemporaryPasswordCopied] = useState(false)
 
   async function changeOwnPassword(event) {
     event.preventDefault()
@@ -215,15 +218,36 @@ function AccountSecuritySettings() {
     event.preventDefault()
     setResetError('')
     setResetNotice('')
+    setResetCredentials(null)
+    setShowTemporaryPassword(false)
+    setTemporaryPasswordCopied(false)
     setResetSending(true)
     try {
       const response = await adminService.requestUserPasswordReset(username.trim())
-      setResetNotice(t(response.data?.message || 'Verification code sent to the user’s registered email address.'))
+      if (typeof response.data?.temporaryPassword !== 'string' || !response.data.temporaryPassword) {
+        setResetError(t('The server did not return a temporary password. Please try again.'))
+        return
+      }
+      setResetNotice(t(response.data?.message || 'A temporary password was generated. Give it to the user directly and ask them to change it and remember their new password.'))
+      setResetCredentials({
+        username: response.data?.username || username.trim(),
+        temporaryPassword: response.data.temporaryPassword,
+      })
       setUsername('')
     } catch (requestError) {
-      setResetError(t(requestError.response?.data?.message || 'Unable to send verification code. Please try again later.'))
+      setResetError(t(requestError.response?.data?.message || 'Unable to generate a temporary password. Please try again later.'))
     } finally {
       setResetSending(false)
+    }
+  }
+
+  async function copyTemporaryPassword() {
+    try {
+      await navigator.clipboard.writeText(resetCredentials.temporaryPassword)
+      setTemporaryPasswordCopied(true)
+      window.setTimeout(() => setTemporaryPasswordCopied(false), 1500)
+    } catch {
+      setResetError(t('Unable to copy to clipboard. Please copy the value manually.'))
     }
   }
 
@@ -283,9 +307,29 @@ function AccountSecuritySettings() {
         <section className="card h-100" aria-labelledby="user-password-reset-heading">
           <div className="card-body">
             <h2 className="h5 mb-1" id="user-password-reset-heading">{t('Reset a user password')}</h2>
-            <p className="text-secondary">{t('Enter a username to send password-reset instructions to that user’s registered email. The user completes the reset with their verification code.')}</p>
+            <p className="text-secondary">{t('Enter a username to generate a temporary password. Share it directly with the user; they should sign in, change it immediately, and remember their new password.')}</p>
             {resetError && <div className="alert alert-danger" role="alert">{resetError}</div>}
             {resetNotice && <div className="alert alert-success" role="status">{resetNotice}</div>}
+            {resetCredentials?.temporaryPassword && (
+              <div className="mb-3">
+                <label className="form-label" htmlFor="reset-temporary-password">{t('Temporary password for')} {resetCredentials.username}</label>
+                <div className="input-group">
+                  <input
+                    className="form-control"
+                    id="reset-temporary-password"
+                    readOnly
+                    type={showTemporaryPassword ? 'text' : 'password'}
+                    value={resetCredentials.temporaryPassword}
+                  />
+                  <button className="btn btn-outline-secondary" onClick={() => setShowTemporaryPassword((current) => !current)} type="button">
+                    {t(showTemporaryPassword ? 'Hide' : 'Show')}
+                  </button>
+                  <button className="btn btn-outline-secondary" onClick={copyTemporaryPassword} type="button">
+                    {t(temporaryPasswordCopied ? 'Copied' : 'Copy')}
+                  </button>
+                </div>
+              </div>
+            )}
             <form className="vstack gap-3" onSubmit={sendUserReset}>
               <div>
                 <label className="form-label" htmlFor="reset-user-username">{t('Username')}</label>
@@ -294,14 +338,18 @@ function AccountSecuritySettings() {
                   className="form-control"
                   id="reset-user-username"
                   maxLength="60"
-                  onChange={(event) => setUsername(event.target.value)}
+                  onChange={(event) => {
+                    setUsername(event.target.value)
+                    setResetCredentials(null)
+                    setResetNotice('')
+                  }}
                   required
                   value={username}
                 />
               </div>
               <div>
                 <button className="btn btn-outline-primary" disabled={resetSending} type="submit">
-                  {t(resetSending ? 'Sending…' : 'Send reset instructions')}
+                  {t(resetSending ? 'Generating…' : 'Generate temporary password')}
                 </button>
               </div>
             </form>

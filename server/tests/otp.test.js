@@ -2,7 +2,47 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const nodemailer = require('nodemailer');
-const { generateOTP, hashOTP, saveAndSendOtp, OTP_LIFETIME_MS } = require('../services/otpService');
+const {
+  generateOTP,
+  hashOTP,
+  saveAndSendOtp,
+  OTP_LIFETIME_MS,
+} = require('../services/otpService');
+const { sendOtpEmail } = require('../services/emailService');
+
+test('Brevo SMTP requires a configured verified sender', async (t) => {
+  const originalSettings = Object.fromEntries(
+    ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'EMAIL_FROM']
+      .map((name) => [name, process.env[name]]),
+  );
+  Object.assign(process.env, {
+    SMTP_HOST: 'smtp-relay.brevo.com',
+    SMTP_PORT: '587',
+    SMTP_SECURE: 'false',
+    SMTP_USER: 'brevo-smtp-login',
+    SMTP_PASS: 'brevo-smtp-key-for-test-only',
+  });
+  delete process.env.SMTP_FROM;
+  delete process.env.EMAIL_FROM;
+  const createTransport = t.mock.method(nodemailer, 'createTransport', () => ({
+    async sendMail() {
+      return { accepted: ['registered@example.com'] };
+    },
+  }));
+
+  try {
+    await assert.rejects(
+      sendOtpEmail({ email: 'registered@example.com' }, '123456', 'password-reset'),
+      (error) => error.code === 'EMAIL_NOT_CONFIGURED',
+    );
+    assert.equal(createTransport.mock.callCount(), 0);
+  } finally {
+    for (const [name, value] of Object.entries(originalSettings)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
 
 test('OTP generation uses six digits and stores a hash with a five-minute lifetime', async () => {
   const originalSettings = Object.fromEntries(

@@ -5,9 +5,8 @@ const Group = require('../models/Group');
 const RegistrationRequest = require('../models/RegistrationRequest');
 const Report = require('../models/Report');
 const ActivityLog = require('../models/ActivityLog');
-const { saveAndSendOtp } = require('../services/otpService');
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const { generatePassword } = require('../utils/generatePassword');
+const { hashPassword } = require('../utils/password');
 
 async function dashboard(_request, response, next) {
   try {
@@ -63,23 +62,34 @@ async function requestUserPasswordReset(request, response, next) {
     const user = await User.findOne({ username });
     if (!user) return response.status(404).json({ message: 'No user was found with that username.' });
     if (user.status !== 'ACTIVE' || user.isActive === false) {
-      return response.status(400).json({ message: 'A password reset cannot be sent for an inactive account.' });
-    }
-    const registeredEmail = typeof user.email === 'string' ? user.email.trim() : '';
-    if (!EMAIL_PATTERN.test(registeredEmail)) {
-      return response.status(400).json({ message: 'This user does not have a valid registered email address.' });
+      return response.status(400).json({ message: 'A password cannot be reset for an inactive account.' });
     }
 
-    await saveAndSendOtp(user, 'password-reset');
+    const temporaryPassword = generatePassword(14);
+    user.password = await hashPassword(temporaryPassword);
+    user.mustChangePassword = true;
+    user.passwordChangedAt = new Date();
+    user.otpHash = undefined;
+    user.otpPurpose = undefined;
+    user.otpExpiresAt = undefined;
+    user.otpAttempts = 0;
+    user.otpLockedUntil = null;
+    user.resetTokenHash = undefined;
+    user.resetTokenExpiresAt = undefined;
+    await user.save();
     await ActivityLog.create({
       actor: request.user._id,
-      action: 'user.password_reset_requested',
+      action: 'user.password_reset_by_admin',
       entity: 'User',
       entityId: String(user._id),
       metadata: { username: user.username },
       ip: request.ip,
     });
-    return response.json({ message: 'Verification code sent to the user’s registered email address.' });
+    return response.json({
+      message: 'A temporary password was generated. Give it to the user directly and ask them to change it and remember their new password.',
+      username: user.username,
+      temporaryPassword,
+    });
   } catch (error) {
     return next(error);
   }
