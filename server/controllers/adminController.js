@@ -7,6 +7,8 @@ const Report = require('../models/Report');
 const ActivityLog = require('../models/ActivityLog');
 const { saveAndSendOtp } = require('../services/otpService');
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 async function dashboard(_request, response, next) {
   try {
     const [users, students, lecturers, materials, pendingMaterials, groups, registrations, reports] = await Promise.all([
@@ -60,8 +62,12 @@ async function requestUserPasswordReset(request, response, next) {
   try {
     const user = await User.findOne({ username });
     if (!user) return response.status(404).json({ message: 'No user was found with that username.' });
-    if (user.status === 'suspended') {
-      return response.status(400).json({ message: 'A password reset cannot be sent for a suspended account.' });
+    if (user.status !== 'ACTIVE' || user.isActive === false) {
+      return response.status(400).json({ message: 'A password reset cannot be sent for an inactive account.' });
+    }
+    const registeredEmail = typeof user.email === 'string' ? user.email.trim() : '';
+    if (!EMAIL_PATTERN.test(registeredEmail)) {
+      return response.status(400).json({ message: 'This user does not have a valid registered email address.' });
     }
 
     await saveAndSendOtp(user, 'password-reset');
@@ -73,7 +79,7 @@ async function requestUserPasswordReset(request, response, next) {
       metadata: { username: user.username },
       ip: request.ip,
     });
-    return response.json({ message: 'Password reset instructions were sent to the user’s registered email.' });
+    return response.json({ message: 'Verification code sent to the user’s registered email address.' });
   } catch (error) {
     return next(error);
   }

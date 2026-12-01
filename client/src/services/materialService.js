@@ -34,6 +34,12 @@ const materialService = {
   getDownloadUrl(id) {
     return api.get(`${byId(id)}/download`)
   },
+  getOpenUrl(id) {
+    return api.get(`${byId(id)}/open`)
+  },
+  getLegacyPreview(id) {
+    return api.get(`${byId(id)}/file/preview`, { responseType: 'blob' })
+  },
   getLegacyFile(id) {
     return api.get(`${byId(id)}/file`, { responseType: 'blob' })
   },

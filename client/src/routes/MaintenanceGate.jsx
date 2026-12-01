@@ -1,4 +1,4 @@
-import { useLocation } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import useAuth from '../hooks/useAuth.js'
 import useTheme from '../hooks/useTheme.js'
 import useLanguage from '../hooks/useLanguage.js'
@@ -24,7 +24,7 @@ function MaintenanceNotice({ message }) {
 }
 
 function MaintenanceGate({ children }) {
-  const { user } = useAuth()
+  const { user, isAuthenticated } = useAuth()
   const { maintenance, maintenanceLoading, maintenanceError } = useTheme()
   const { t } = useLanguage()
   const location = useLocation()
@@ -33,11 +33,16 @@ function MaintenanceGate({ children }) {
     return <main className="container py-5 text-secondary" role="status">{t('Checking platform availability…')}</main>
   }
 
-  const isAdmin = String(user?.role || '').toLowerCase() === 'admin'
+  const isAdmin = isAuthenticated && String(user?.role || '').toLowerCase() === 'admin'
   const isLoginPage = location.pathname.replace(/\/+$/, '') === '/login'
 
-  if (maintenance.enabled && !isAdmin && !isLoginPage) {
-    return <MaintenanceNotice message={maintenance.message} />
+  if (maintenance.enabled && !isAdmin) {
+    if (!isAuthenticated && !isLoginPage) {
+      return <Navigate replace state={{ from: location }} to="/login" />
+    }
+    if (isAuthenticated) {
+      return <MaintenanceNotice message={maintenance.message} />
+    }
   }
 
   return (

@@ -40,7 +40,7 @@ function MaterialDetails() {
             {(material.author?.name || material.lecturer?.name) && <><dt className="col-sm-3">{t('Lecturer')}</dt><dd className="col-sm-9">{material.author?.name || material.lecturer?.name}</dd></>}
             <dt className="col-sm-3">{t('Description')}</dt><dd className="col-sm-9 text-break">{material.description || t('No description provided.')}</dd>
           </dl>
-          {material.fileName && <DownloadMaterialButton materialId={id} fileName={material.fileName} label="Open or download resource" />}
+          {material.fileName && <DownloadMaterialButton materialId={id} fileName={material.fileName} />}
         </div>
       </article>}
       {!loading && !error && !material && <div className="alert alert-warning">{t('The requested material was not found.')}</div>}

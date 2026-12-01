@@ -2,7 +2,12 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { signToken, verifyToken } = require('../utils/token');
-const { validateLogin, validateOtpRequest, validateForgotPassword } = require('../validators/authValidator');
+const {
+  validateLogin,
+  validateOtpRequest,
+  validateForgotPassword,
+  validatePasswordReset,
+} = require('../validators/authValidator');
 const { validatePasswordPolicy } = require('../services/passwordService');
 
 const secret = 'test-secret-that-is-at-least-thirty-two-characters';
@@ -39,7 +44,33 @@ test('password policy requires length, case, a number, and a special character',
 test('OTP validation enforces a six-digit code and supported purpose', () => {
   assert.match(validateOtpRequest({ email: 'user@example.com', otp: '12345', purpose: 'registration' }).error, /six-digit/i);
   assert.match(validateOtpRequest({ email: 'user@example.com', otp: '123456', purpose: 'unknown' }).error, /registration or password-reset/i);
-  assert.deepEqual(validateForgotPassword({ email: ' USER@EXAMPLE.COM ' }).value, { email: 'user@example.com' });
+  assert.deepEqual(validateOtpRequest({
+    username: ' EUARCP1700698 ',
+    otp: '123456',
+    purpose: 'password-reset',
+  }).value, {
+    username: 'euarcp1700698',
+    otp: '123456',
+    purpose: 'password-reset',
+  });
+  assert.match(validateOtpRequest({
+    email: 'user@example.com',
+    otp: '123456',
+    purpose: 'password-reset',
+  }).error, /username/i);
+  assert.deepEqual(validateForgotPassword({ username: ' EUARCP1700698 ' }).value, {
+    username: 'euarcp1700698',
+  });
+  assert.match(validateForgotPassword({}).error, /username/i);
+  assert.deepEqual(validatePasswordReset({
+    username: ' EUARCP1700698 ',
+    resetToken: 'reset-token',
+    password: 'GoodPass1!',
+  }).value, {
+    username: 'euarcp1700698',
+    resetToken: 'reset-token',
+    password: 'GoodPass1!',
+  });
 });
 
 test('activation payload carries the temporary credentials and expiration timestamp', () => {
@@ -55,8 +86,8 @@ test('activation payload carries the temporary credentials and expiration timest
 });
 
 test('email delivery errors remain generic and do not disclose credentials', () => {
-  const message = 'Email delivery is unavailable. Please try again later.';
+  const message = 'Unable to send verification code. Please try again later.';
 
-  assert.match(message, /Email delivery is unavailable/i);
+  assert.match(message, /Unable to send verification code/i);
   assert.doesNotMatch(message, /otp|password|token|secret/i);
 });

@@ -59,7 +59,7 @@ function MaterialDetails() {
                 <dt className="col-sm-3">{t('File type')}</dt><dd className="col-sm-9">{material.fileType || material.mimeType || '—'}</dd>
               </dl>
               {isAuthenticated
-                ? <DownloadMaterialButton materialId={id} fileName={material.fileName} label="Open or download resource" />
+                ? <DownloadMaterialButton materialId={id} fileName={material.fileName} />
                 : <Link className="btn btn-primary" to="/login">{t('Sign in to download')}</Link>}
             </div>
           </article>

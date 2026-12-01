@@ -11,9 +11,9 @@ import useLanguage from '../../hooks/useLanguage.js'
 function ResetPassword() {
   const { t } = useLanguage()
   const [searchParams] = useSearchParams()
-  const initialEmail = searchParams.get('email') || ''
+  const username = searchParams.get('username') || ''
   const resetToken = searchParams.get('token') || ''
-  const [form, setForm] = useState({ email: initialEmail, password: '', confirmPassword: '' })
+  const [form, setForm] = useState({ password: '', confirmPassword: '' })
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -37,7 +37,7 @@ function ResetPassword() {
     setSubmitting(true)
     try {
       await authService.resetPassword({
-        email: form.email,
+        username,
         resetToken,
         password: form.password,
       })
@@ -56,12 +56,12 @@ function ResetPassword() {
         <div className="alert alert-success" role="status">
           {t('Your password has been updated.')} <Link to="/login">{t('Sign in')}</Link>.
         </div>
+      ) : !username || !resetToken ? (
+        <div className="alert alert-warning" role="alert">
+          {t('Verify your password-reset code before choosing a new password.')} <Link to="/forgot-password">{t('Request a verification code')}</Link>.
+        </div>
       ) : (
         <form className="vstack gap-3" onSubmit={submit}>
-          <div>
-            <label className="form-label" htmlFor="reset-email">{t('Email address')}</label>
-            <input autoComplete="email" className="form-control" id="reset-email" name="email" onChange={update} required type="email" value={form.email} />
-          </div>
           <PasswordInput
             autoComplete="new-password"
             id="reset-password"

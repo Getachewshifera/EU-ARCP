@@ -4,7 +4,6 @@ const fsPromises = require('fs/promises');
 const path = require('path');
 const mongoose = require('mongoose');
 const Material = require('../models/Material');
-const User = require('../models/User');
 const Category = require('../models/Category');
 const ActivityLog = require('../models/ActivityLog');
 const { uploadDirectory } = require('../middleware/uploadMiddleware');
@@ -58,34 +57,7 @@ async function canAccessMaterial(user, item) {
   if (!user) return false;
   const uploaderId = item.uploader?._id ?? item.uploader;
   if (isAdmin(user) || idsMatch(uploaderId, user._id)) return true;
-  if (item.status !== 'approved') return false;
-
-  let university = item.university;
-  let department = item.department;
-  if (!university) {
-    const uploader = await User.findById(uploaderId).select('university department').lean();
-    university = uploader?.university;
-    department = uploader?.department;
-  }
-  return idsMatch(university, user.university)
-    && String(department || '') === String(user.department || '');
-}
-
-async function applyUserScope(user, filter) {
-  if (!user?.university) {
-    filter.uploader = user?._id;
-    return;
-  }
-  const legacyUploaders = await User.find({
-    university: user.university,
-    department: user.department || null,
-  }).distinct('_id');
-  filter.$and = [{
-    $or: [
-      { university: user.university, department: user.department || null },
-      { university: { $exists: false }, uploader: { $in: legacyUploaders } },
-    ],
-  }];
+  return item.status === 'approved';
 }
 
 async function list(request, response, next) {
@@ -96,7 +68,6 @@ async function list(request, response, next) {
       if (request.query.status && request.query.status !== 'approved') {
         return response.json({ items: [] });
       }
-      await applyUserScope(request.user, filter);
     } else if (['pending', 'approved', 'rejected'].includes(request.query.status)) {
       filter.status = request.query.status;
     }
@@ -280,7 +251,36 @@ async function download(request, response, next) {
   }
 }
 
-async function downloadLegacyFile(request, response, next) {
+async function open(request, response, next) {
+  try {
+    const item = await loadAccessibleMaterial(request, response);
+    if (!item) return;
+    if (!item.storagePath) {
+      if (item.fileUrl) return response.json({ legacy: true });
+      return response.status(404).json({ message: 'Material file was not found.' });
+    }
+    if (!STORAGE_PATH_PATTERN.test(item.storagePath)) {
+      return response.status(404).json({ message: 'Material file was not found.' });
+    }
+    const { bucket } = getStorageConfig();
+    const { data, error } = await getSupabaseClient().storage.from(bucket).createSignedUrl(
+      item.storagePath,
+      SIGNED_URL_TTL_SECONDS,
+    );
+    if (error?.statusCode === '404' || error?.status === 404) {
+      return response.status(404).json({ message: 'Material file was not found in Storage.' });
+    }
+    if (error || !data?.signedUrl) {
+      return response.status(502).json({ message: 'Unable to create a temporary resource link.' });
+    }
+    response.set('Cache-Control', 'no-store');
+    return response.json({ url: data.signedUrl, expiresIn: SIGNED_URL_TTL_SECONDS });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function streamLegacyFile(request, response, next, disposition) {
   try {
     const item = await loadAccessibleMaterial(request, response);
     if (!item) return;
@@ -306,8 +306,8 @@ async function downloadLegacyFile(request, response, next) {
     }
     await fsPromises.access(filePath);
     const safeName = getSafeFileName(item.fileName) || 'material';
-    response.type('application/octet-stream');
-    response.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(safeName)}`);
+    response.set('Content-Type', disposition === 'inline' ? (item.mimeType || 'application/octet-stream') : 'application/octet-stream');
+    response.set('Content-Disposition', `${disposition}; filename*=UTF-8''${encodeURIComponent(safeName)}`);
     const stream = fs.createReadStream(filePath);
     stream.on('error', (error) => {
       if (response.headersSent) response.destroy(error);
@@ -320,6 +320,14 @@ async function downloadLegacyFile(request, response, next) {
     }
     return next(error);
   }
+}
+
+function downloadLegacyFile(request, response, next) {
+  return streamLegacyFile(request, response, next, 'attachment');
+}
+
+function previewLegacyFile(request, response, next) {
+  return streamLegacyFile(request, response, next, 'inline');
 }
 
 async function update(request, response, next) {
@@ -414,8 +422,10 @@ module.exports = {
   mine,
   get,
   upload,
+  open,
   download,
   downloadLegacyFile,
+  previewLegacyFile,
   update,
   remove,
   canAccessMaterial,

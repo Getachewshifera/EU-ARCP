@@ -218,10 +218,10 @@ function AccountSecuritySettings() {
     setResetSending(true)
     try {
       const response = await adminService.requestUserPasswordReset(username.trim())
-      setResetNotice(t(response.data?.message || 'Password reset instructions were sent to the user’s registered email.'))
+      setResetNotice(t(response.data?.message || 'Verification code sent to the user’s registered email address.'))
       setUsername('')
     } catch (requestError) {
-      setResetError(t(requestError.response?.data?.message || requestError.message || 'Unable to send password reset instructions.'))
+      setResetError(t(requestError.response?.data?.message || 'Unable to send verification code. Please try again later.'))
     } finally {
       setResetSending(false)
     }

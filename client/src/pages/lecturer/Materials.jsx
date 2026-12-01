@@ -62,7 +62,7 @@ function LecturerMaterials() {
               <p className="text-secondary">{material.description || t('No description provided.')}</p>
               <div className="small text-secondary">{material.category || material.subject || 'Uncategorized'}{material.createdAt ? ` · ${new Date(material.createdAt).toLocaleDateString()}` : ''}</div>
             </div>
-            <div className="card-footer bg-white"><DownloadMaterialButton materialId={itemId(material)} fileName={material.fileName} label="Open resource" /></div>
+            <div className="card-footer bg-white"><DownloadMaterialButton materialId={itemId(material)} fileName={material.fileName} /></div>
           </article>
         </div>)}
       </div> : <div className="card"><div className="card-body"><p className="text-secondary mb-0">{t('No materials matched your search.')}</p></div></div>)}

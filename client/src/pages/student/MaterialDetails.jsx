@@ -53,7 +53,7 @@ export default function MaterialDetails() {
             </dl>
           </div>
           <div className="card-footer bg-body">
-            {material?.fileName ? <DownloadMaterialButton materialId={id} fileName={material.fileName} label="Open or download resource" /> : <p className="small text-body-secondary mb-0">{t('No downloadable file was included with this material.')}</p>}
+            {material?.fileName ? <DownloadMaterialButton materialId={id} fileName={material.fileName} /> : <p className="small text-body-secondary mb-0">{t('No downloadable file was included with this material.')}</p>}
           </div>
         </article>
       )}
