@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
 import useLanguage from '../../hooks/useLanguage.js'
+import useTheme from '../../hooks/useTheme.js'
 import LanguageToggle from '../common/LanguageToggle.jsx'
 import ThemeToggle from '../common/ThemeToggle.jsx'
 
@@ -10,6 +11,7 @@ function Navbar() {
   const navigate = useNavigate()
   const location = useLocation()
   const { t } = useLanguage()
+  const { appearance } = useTheme()
   const [expanded, setExpanded] = useState(false)
 
   function handleLogout() {
@@ -46,12 +48,12 @@ function Navbar() {
       <div className="container">
         <Link className="navbar-brand d-inline-flex align-items-center gap-2 fw-bold text-primary" to="/">
           <img
-            alt={t('EU-ARCP Logo')}
+            alt={t(`${appearance.brandName || 'EU-ARCP'} logo`)}
             className="navbar-logo"
-            src="/image.png"
+            src={appearance.logoUrl || '/image.png'}
             style={{ height: '36px', width: 'auto', objectFit: 'contain' }}
           />
-          <span>EU-ARCP</span>
+          <span>{appearance.brandName || 'EU-ARCP'}</span>
         </Link>
         <button
           aria-controls="site-navigation"

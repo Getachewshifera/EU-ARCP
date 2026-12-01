@@ -1,6 +1,8 @@
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
 import useLanguage from '../../hooks/useLanguage.js'
+import useTheme from '../../hooks/useTheme.js'
 import LanguageToggle from '../common/LanguageToggle.jsx'
 import ThemeToggle from '../common/ThemeToggle.jsx'
 
@@ -24,10 +26,12 @@ const navigation = [
 ]
 
 function AdminLayout() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const { t } = useLanguage()
+  const { appearance } = useTheme()
 
   function handleLogout() {
     logout()
@@ -36,20 +40,45 @@ function AdminLayout() {
 
   return (
     <div className="admin-shell">
-      <aside className="admin-sidebar">
+      <aside className={`admin-sidebar${mobileNavOpen ? ' is-open' : ''}`}>
         <div className="admin-brand">
-          <span className="admin-brand-mark">EU</span>
-          <span>
-            <strong>EU-ARCP</strong>
-            <small className="d-block text-secondary">Administration</small>
-          </span>
+          <Link
+            className="admin-brand-identity"
+            onClick={() => setMobileNavOpen(false)}
+            to="/admin"
+          >
+            <img
+              alt=""
+              className="admin-brand-mark"
+              src={appearance.logoUrl || '/image.png'}
+              style={{ objectFit: 'contain', padding: '0.2rem', background: '#fff' }}
+            />
+            <span>
+              <strong>{appearance.brandName || 'EU-ARCP'}</strong>
+              <small className="d-block text-secondary">Administration</small>
+            </span>
+          </Link>
+          <button
+            aria-controls="admin-navigation"
+            aria-expanded={mobileNavOpen}
+            aria-label={t(mobileNavOpen ? 'Close admin menu' : 'Open admin menu')}
+            className="admin-mobile-menu-toggle"
+            onClick={() => setMobileNavOpen((open) => !open)}
+            type="button"
+          >
+            <svg aria-hidden="true" fill="none" height="20" viewBox="0 0 24 24" width="20">
+              <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
+            </svg>
+            <span>{t(mobileNavOpen ? 'Close menu' : 'Menu')}</span>
+          </button>
         </div>
-        <nav aria-label={t('Admin navigation')} className="nav flex-column admin-nav">
+        <nav aria-label={t('Admin navigation')} className="nav flex-column admin-nav" id="admin-navigation">
           {navigation.map(({ label, to, end }) => (
             <NavLink
               className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
               end={end}
               key={to}
+              onClick={() => setMobileNavOpen(false)}
               to={to}
             >
               {t(label)}
@@ -62,8 +91,8 @@ function AdminLayout() {
       </aside>
       <main className="admin-main">
         <header className="admin-topbar">
-          <span className="text-secondary">{t('Academic Resource Collaboration Platform')}</span>
-          <div className="d-flex align-items-center gap-2">
+          <span className="admin-topbar-label text-secondary">{t(appearance.headerSubtitle || 'Academic Resource Collaboration Platform')}</span>
+          <div className="admin-topbar-controls">
             <LanguageToggle />
             <ThemeToggle size="sm" />
             <span className="badge text-bg-primary">{t('Admin')}</span>

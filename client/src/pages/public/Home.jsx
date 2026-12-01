@@ -5,6 +5,8 @@ import Footer from '../../components/layout/Footer.jsx'
 import PostFeed from '../../components/posts/PostFeed.jsx'
 import useAuth from '../../hooks/useAuth.js'
 import useLanguage from '../../hooks/useLanguage.js'
+import useTheme from '../../hooks/useTheme.js'
+import DEFAULT_APPEARANCE from '../../constants/siteAppearance.js'
 
 const heroPillars = [
   {
@@ -114,6 +116,9 @@ const steps = [
 function Home() {
   const { user, isAuthenticated } = useAuth()
   const { t } = useLanguage()
+  const { appearance } = useTheme()
+  const heroTitleLines = (appearance.heroTitle || DEFAULT_APPEARANCE.heroTitle).split('\n')
+  const aboutParagraphs = (appearance.aboutContent || DEFAULT_APPEARANCE.aboutContent).split(/\n\s*\n/)
 
   if (isAuthenticated) {
     const role = ['admin', 'lecturer', 'student'].includes(user?.role) ? user.role : 'student'
@@ -132,15 +137,17 @@ function Home() {
             <div className="row align-items-center g-5 py-lg-4">
               <div className="col-lg-6">
                 <span className="badge rounded-pill text-bg-primary-subtle text-primary px-3 py-2 fs-4 mb-3">
-                  {t('Welcome to EUARCP')}
+                  {t(appearance.heroEyebrow || DEFAULT_APPEARANCE.heroEyebrow)}
                 </span>
                 <h1 className="display-4 fw-bold lh-sm text-balance ">
-                  {t('Your Knowledge.')}<br />
-                  <span className="text-primary">{t('Your University.')}</span><br />
-                  {t('Your Future.')}
+                  {heroTitleLines.map((line, index) => (
+                    <span className={index === 1 ? 'text-primary' : undefined} key={`${index}-${line}`}>
+                      {t(line)}{index < heroTitleLines.length - 1 && <br />}
+                    </span>
+                  ))}
                 </h1>
                 <p className="lead text-secondary mt-3 mb-4">
-                  {t('Connect with students and lecturers, discover academic materials, and share knowledge across Ethiopian universities.')}
+                  {t(appearance.heroDescription || DEFAULT_APPEARANCE.heroDescription)}
                 </p>
                 <div className="d-flex flex-wrap gap-3">
                   <Link className="btn btn-primary btn-lg px-4 shadow-sm" to="/register">
@@ -154,14 +161,14 @@ function Home() {
               <div className="col-lg-6">
                 <div className="home-hero-image-wrapper position-relative rounded-4 overflow-hidden shadow-lg border">
                   <img
-                    alt={t('Ethiopian university students studying together in a modern library')}
+                    alt={t(appearance.heroImageAlt || DEFAULT_APPEARANCE.heroImageAlt)}
                     className="img-fluid w-100 object-fit-cover"
-                    src="/library-students.png"
+                    src={appearance.heroImageUrl || DEFAULT_APPEARANCE.heroImageUrl}
                     style={{ minHeight: '340px', maxHeight: '420px' }}
                   />
                   <div className="home-hero-image-overlay position-absolute bottom-0 start-0 end-0 p-3 bg-dark bg-opacity-75 text-white">
                     <p className="small mb-0 fw-medium">
-                      🎓 {t('Ethiopian University Academic Resource & Communication Platform')}
+                      🎓 {t(appearance.heroCaption || DEFAULT_APPEARANCE.heroCaption)}
                     </p>
                   </div>
                 </div>
@@ -201,26 +208,15 @@ function Home() {
             <div className="row align-items-center g-5">
               <div className="col-lg-7">
                 <span className="text-primary small text-uppercase fw-bold">{t('About the Platform')}</span>
-                <h2 className="display-6 fw-bold mt-2 mb-3">
-                  {t('Connecting Ethiopian Universities Through Knowledge & Collaboration')}
-                </h2>
+                <h2 className="display-6 fw-bold mt-2 mb-3">{t(appearance.aboutTitle || DEFAULT_APPEARANCE.aboutTitle)}</h2>
                 <div className="vstack gap-3 text-secondary">
-                  <p className="mb-0">
-                    <strong>{t('EUARCP (Ethiopian University Academic Resource and Communication Platform)')}</strong> {t('is a centralized digital platform designed to connect Ethiopian university students and lecturers through academic resource sharing and communication.')}
-                  </p>
-                  <p className="mb-0">
-                    {t('Our platform makes it easier to upload, discover, access, and download educational materials from different academic fields. Whether you are looking for lecture notes, assignments, tutorials, research papers, or study resources, EUARCP helps you find the materials you need to support your academic journey.')}
-                  </p>
-                  <p className="mb-0">
-                    {t('Beyond resource sharing, EUARCP provides a collaborative environment where students and lecturers can communicate through group discussions and private messaging, exchange knowledge, and learn from one another.')}
-                  </p>
-                  <p className="mb-0">
-                    {t('Our mission is to make academic resources more accessible, strengthen collaboration among Ethiopian universities, and support a connected learning community.')}
-                  </p>
+                  {aboutParagraphs.map((paragraph, index) => (
+                    <p className="mb-0" key={`${index}-${paragraph}`}>{t(paragraph)}</p>
+                  ))}
                 </div>
                 <div className="mt-4 p-3 rounded-3 border-start border-4 border-primary bg-body shadow-sm">
-                  <p className="h5 fw-bold text-primary mb-1">{t('Learn Together. Share Knowledge. Build the Future.')}</p>
-                  <small className="text-secondary">{t('Empowering higher education across Ethiopia through accessible digital collaboration.')}</small>
+                  <p className="h5 fw-bold text-primary mb-1">{t(appearance.aboutTagline || DEFAULT_APPEARANCE.aboutTagline)}</p>
+                  <small className="text-secondary">{t(appearance.aboutTaglineDescription || DEFAULT_APPEARANCE.aboutTaglineDescription)}</small>
                 </div>
               </div>
               <div className="col-lg-5">

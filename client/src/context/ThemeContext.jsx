@@ -2,11 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import ThemeContext from './themeContext.js'
 import api from '../services/api.js'
-
-const DEFAULT_APPEARANCE = {
-  primaryColor: '#2563eb',
-  backgroundColor: '#f4f7fb',
-}
+import DEFAULT_APPEARANCE from '../constants/siteAppearance.js'
 
 const DEFAULT_MAINTENANCE = {
   enabled: false,
@@ -115,8 +111,29 @@ export function ThemeProvider({ children }) {
     applyAppearanceToDOM(appearance)
   }, [appearance])
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    document.title = appearance.pageTitle || DEFAULT_APPEARANCE.pageTitle
+    const description = document.querySelector('meta[name="description"]')
+    if (description) description.setAttribute('content', appearance.pageDescription || DEFAULT_APPEARANCE.pageDescription)
+    const icon = document.querySelector('link[rel="icon"]')
+    if (icon && appearance.logoUrl) icon.setAttribute('href', appearance.logoUrl)
+  }, [appearance.pageTitle, appearance.pageDescription, appearance.logoUrl])
+
   const updateAppearance = useCallback(async (nextAppearance) => {
     const response = await api.put('/site/appearance', nextAppearance)
+    setAppearanceState(response.data.appearance)
+    setAppearanceError('')
+    return response.data.appearance
+  }, [])
+
+  const uploadAppearanceImage = useCallback(async (field, file) => {
+    const formData = new FormData()
+    formData.append('field', field)
+    formData.append('image', file)
+    const response = await api.post('/site/appearance/image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
     setAppearanceState(response.data.appearance)
     setAppearanceError('')
     return response.data.appearance
@@ -163,6 +180,7 @@ export function ThemeProvider({ children }) {
     appearance,
     appearanceError,
     updateAppearance,
+    uploadAppearanceImage,
     maintenance,
     maintenanceLoading,
     maintenanceError,
@@ -174,6 +192,7 @@ export function ThemeProvider({ children }) {
     appearance,
     appearanceError,
     updateAppearance,
+    uploadAppearanceImage,
     maintenance,
     maintenanceLoading,
     maintenanceError,

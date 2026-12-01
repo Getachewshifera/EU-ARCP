@@ -8,9 +8,11 @@ const { MIME_TYPES: materialTypes } = require('../services/fileService');
 const uploadDirectory = path.resolve(__dirname, '../uploads');
 const avatarDirectory = path.resolve(__dirname, '../uploads/avatars');
 const postImageDirectory = path.resolve(__dirname, '../uploads/posts');
+const siteImageDirectory = path.resolve(__dirname, '../uploads/site');
 fs.mkdirSync(uploadDirectory, { recursive: true });
 fs.mkdirSync(avatarDirectory, { recursive: true });
 fs.mkdirSync(postImageDirectory, { recursive: true });
+fs.mkdirSync(siteImageDirectory, { recursive: true });
 
 const uploadMaterial = multer({
   storage: multer.memoryStorage(),
@@ -135,6 +137,28 @@ const uploadPostImage = multer({
   },
 });
 
+const siteImageStorage = multer.diskStorage({
+  destination: (_request, _file, callback) => callback(null, siteImageDirectory),
+  filename: (_request, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    callback(null, `${crypto.randomUUID()}${extension}`);
+  },
+});
+
+const uploadSiteImage = multer({
+  storage: siteImageStorage,
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+  fileFilter: (_request, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    if (postImageTypes.get(extension) !== file.mimetype) {
+      const error = new Error('Site images must be JPEG, PNG, or WebP files.');
+      error.status = 400;
+      return callback(error);
+    }
+    return callback(null, true);
+  },
+});
+
 module.exports = {
   uploadMaterial,
   uploadAvatar,
@@ -142,8 +166,10 @@ module.exports = {
   uploadGroupChatAttachment,
   uploadGroupImage,
   uploadPostImage,
+  uploadSiteImage,
   uploadDirectory,
   avatarDirectory,
   postImageDirectory,
+  siteImageDirectory,
 };
 

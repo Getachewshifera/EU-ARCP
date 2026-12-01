@@ -22,8 +22,26 @@ test('appearance validation accepts only six-digit hex colors', () => {
     primaryColor: '#ffffff',
     backgroundColor: '#000000',
     customCss: 'body {}',
-  }).error, /only/);
+  }).error, /supported/);
 })
+
+test('appearance validation accepts bounded website content and safe image URLs', () => {
+  assert.deepEqual(validateAppearance({
+    brandName: '  Campus Hub  ',
+    heroDescription: '  Share knowledge.  ',
+    logoUrl: 'https://cdn.example.edu/logo.png',
+    heroImageUrl: '/library-students.png',
+  }).value, {
+    brandName: 'Campus Hub',
+    heroDescription: 'Share knowledge.',
+    logoUrl: 'https://cdn.example.edu/logo.png',
+    heroImageUrl: '/library-students.png',
+  });
+
+  assert.match(validateAppearance({ logoUrl: 'javascript:alert(1)' }).error, /HTTP or HTTPS/);
+  assert.match(validateAppearance({ heroImageUrl: '//outside.example/image.png' }).error, /HTTP or HTTPS/);
+  assert.match(validateAppearance({ pageTitle: 'x'.repeat(161) }).error, /160 characters/);
+});
 
 test('university records accept HTTP(S) websites and reject invalid URLs', async () => {
   const valid = new University({ name: 'Example University', website: 'https://example.edu' });

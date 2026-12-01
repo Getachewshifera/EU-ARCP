@@ -43,6 +43,39 @@ function detailValue(user, field) {
   return displayValue(value)
 }
 
+function getUserName(user) {
+  return displayValue(user.name || [user.firstName, user.middleName, user.lastName].filter(Boolean).join(' '))
+}
+
+function UserAvatar({ user, size = 42 }) {
+  const name = getUserName(user)
+  if (user.profilePhoto) {
+    return (
+      <img
+        alt=""
+        className="rounded-circle border flex-shrink-0"
+        height={size}
+        src={getAvatarUrl(user.profilePhoto)}
+        style={{ objectFit: 'cover' }}
+        width={size}
+      />
+    )
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0"
+      style={{ width: size, height: size }}
+    >
+      {(name || user.email || '?').trim().slice(0, 1).toUpperCase()}
+    </span>
+  )
+}
+
+function getUserStatus(user) {
+  return user.isActive === false ? 'Inactive' : displayValue(user.status || 'Active')
+}
+
 function UserTable({ users = [], onRoleChange, onStatusChange, onDelete, currentUserId = '', busyId = '' }) {
   const { t } = useLanguage()
   const [selectedUser, setSelectedUser] = useState(null)
@@ -52,13 +85,9 @@ function UserTable({ users = [], onRoleChange, onStatusChange, onDelete, current
       label: 'User',
       render: (user) => (
         <div className="d-flex align-items-center gap-2">
-          {user.profilePhoto
-            ? <img alt="" className="rounded-circle border" height="42" src={getAvatarUrl(user.profilePhoto)} style={{ objectFit: 'cover' }} width="42" />
-            : <span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center fw-semibold" style={{ width: 42, height: 42 }}>
-                {(user.name || user.firstName || user.email || '?').trim().slice(0, 1).toUpperCase()}
-              </span>}
-          <div>
-            <div className="fw-semibold">{displayValue(user.name || [user.firstName, user.middleName, user.lastName].filter(Boolean).join(' '))}</div>
+          <UserAvatar user={user} />
+          <div className="min-w-0">
+            <div className="fw-semibold text-break">{getUserName(user)}</div>
             <div className="small text-secondary">{displayValue(user.email)}</div>
           </div>
         </div>
@@ -75,7 +104,7 @@ function UserTable({ users = [], onRoleChange, onStatusChange, onDelete, current
       label: 'Status',
       render: (user) => (
         <span className={`badge ${user.isActive === false || user.status === 'suspended' ? 'text-bg-secondary' : 'text-bg-success'}`}>
-          {user.isActive === false ? 'Inactive' : displayValue(user.status || 'Active')}
+          {t(getUserStatus(user))}
         </span>
       ),
     },
@@ -86,70 +115,111 @@ function UserTable({ users = [], onRoleChange, onStatusChange, onDelete, current
     },
   ]
 
+  function renderActions(user) {
+    const id = String(user._id ?? user.id ?? '')
+    const active = user.isActive !== false && user.status !== 'suspended'
+    return (
+      <>
+        <button className="btn btn-sm btn-outline-primary" onClick={() => setSelectedUser(user)} type="button">
+          {t('View details')}
+        </button>
+        {onRoleChange && (
+          <select
+            aria-label={`Change role for ${user.email || id}`}
+            className="form-select form-select-sm user-role-select"
+            disabled={busyId === id}
+            onChange={(event) => onRoleChange(user, event.target.value)}
+            value={user.role || 'student'}
+          >
+            {['student', 'lecturer', 'admin'].map((role) => (
+              <option key={role} value={role}>{t(role)}</option>
+            ))}
+          </select>
+        )}
+        {onStatusChange && (
+          <button
+            className={`btn btn-sm ${active ? 'btn-outline-danger' : 'btn-outline-success'}`}
+            disabled={busyId === id}
+            onClick={() => onStatusChange(user, active ? 'suspended' : 'active')}
+            type="button"
+          >
+            {busyId === id ? t('Saving…') : t(active ? 'Suspend' : 'Activate')}
+          </button>
+        )}
+        {onDelete && (
+          <button
+            className="btn btn-sm btn-danger"
+            disabled={busyId === id || id === currentUserId}
+            onClick={() => onDelete(user)}
+            title={id === currentUserId ? t('You cannot delete your own account.') : undefined}
+            type="button"
+          >
+            {t('Delete')}
+          </button>
+        )}
+      </>
+    )
+  }
+
   return (
     <>
-      <AdminDataTable
-        actions={(user) => {
-          const id = String(user._id ?? user.id ?? '')
-          const active = user.isActive !== false && user.status !== 'suspended'
-          return (
-            <div className="d-flex justify-content-end gap-2">
-              <button className="btn btn-sm btn-outline-primary" onClick={() => setSelectedUser(user)} type="button">
-                {t('View details')}
-              </button>
-              {onRoleChange && (
-                <select
-                  aria-label={`Change role for ${user.email || id}`}
-                  className="form-select form-select-sm"
-                  disabled={busyId === id}
-                  onChange={(event) => onRoleChange(user, event.target.value)}
-                  value={user.role || 'student'}
-                >
-                  {['student', 'lecturer', 'admin'].map((role) => (
-                    <option key={role} value={role}>{role}</option>
-                  ))}
-                </select>
-              )}
-              {onStatusChange && (
-                <button
-                  className={`btn btn-sm ${active ? 'btn-outline-danger' : 'btn-outline-success'}`}
-                  disabled={busyId === id}
-                  onClick={() => onStatusChange(user, active ? 'suspended' : 'active')}
-                  type="button"
-                >
-                  {busyId === id ? 'Saving…' : active ? 'Suspend' : 'Activate'}
-                </button>
-              )}
-              {onDelete && (
-                <button
-                  className="btn btn-sm btn-danger"
-                  disabled={busyId === id || id === currentUserId}
-                  onClick={() => onDelete(user)}
-                  title={id === currentUserId ? 'You cannot delete your own account.' : undefined}
-                  type="button"
-                >
-                  Delete
-                </button>
-              )}
+      <div className="d-none d-xxl-block">
+        <AdminDataTable
+          actions={(user) => <div className="user-table-actions">{renderActions(user)}</div>}
+          columns={columns}
+          emptyMessage="No user accounts found."
+          rows={users}
+        />
+      </div>
+      <div className="d-xxl-none user-card-list">
+        {users.length === 0 ? (
+          <div className="py-5 text-center text-secondary">{t('No user accounts found.')}</div>
+        ) : users.map((user) => (
+          <article className="card user-mobile-card" key={user._id ?? user.id}>
+            <div className="card-body">
+              <div className="d-flex align-items-start gap-3">
+                <UserAvatar size={48} user={user} />
+                <div className="min-w-0 flex-grow-1">
+                  <h2 className="h6 mb-1 text-break">{getUserName(user)}</h2>
+                  <div className="small text-secondary text-break">{displayValue(user.email)}</div>
+                </div>
+                <span className={`badge flex-shrink-0 ${user.role === 'admin' ? 'text-bg-primary' : 'text-bg-light'}`}>
+                  {t(displayValue(user.role))}
+                </span>
+              </div>
+              <div className="user-mobile-meta">
+                <div>
+                  <span>{t('Status')}</span>
+                  <strong className={user.isActive === false || user.status === 'suspended' ? 'text-secondary' : 'text-success'}>
+                    {t(getUserStatus(user))}
+                  </strong>
+                </div>
+                <div>
+                  <span>{t('Phone')}</span>
+                  <strong className="text-break">{displayValue(user.phone)}</strong>
+                </div>
+                <div className="user-mobile-meta-wide">
+                  <span>{t('University')}</span>
+                  <strong className="text-break">{displayValue(user.university)}</strong>
+                </div>
+                <div className="user-mobile-meta-wide">
+                  <span>{t('Department')}</span>
+                  <strong className="text-break">{displayValue(user.department)}</strong>
+                </div>
+              </div>
+              <div className="user-card-actions">{renderActions(user)}</div>
             </div>
-          )
-        }}
-        columns={columns}
-        emptyMessage="No user accounts found."
-        rows={users}
-      />
+          </article>
+        ))}
+      </div>
       <Modal onClose={() => setSelectedUser(null)} open={Boolean(selectedUser)} size="lg" title="User details">
         {selectedUser && (
           <div>
             <div className="d-flex align-items-center gap-3 mb-4">
-              {selectedUser.profilePhoto
-                ? <img alt="" className="rounded-circle border" height="72" src={getAvatarUrl(selectedUser.profilePhoto)} style={{ objectFit: 'cover' }} width="72" />
-                : <span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center fw-semibold" style={{ width: 72, height: 72 }}>
-                    {(selectedUser.name || selectedUser.firstName || selectedUser.email || '?').trim().slice(0, 1).toUpperCase()}
-                  </span>}
-              <div>
-                <h3 className="h5 mb-1">{displayValue(selectedUser.name || [selectedUser.firstName, selectedUser.middleName, selectedUser.lastName].filter(Boolean).join(' '))}</h3>
-                <div className="text-secondary">{displayValue(selectedUser.email)}</div>
+              <UserAvatar size={72} user={selectedUser} />
+              <div className="min-w-0">
+                <h3 className="h5 mb-1 text-break">{getUserName(selectedUser)}</h3>
+                <div className="text-secondary text-break">{displayValue(selectedUser.email)}</div>
                 <div className="small text-secondary">{t('Profile photo')}: {selectedUser.profilePhoto ? t('Available') : t('Not provided')}</div>
               </div>
             </div>

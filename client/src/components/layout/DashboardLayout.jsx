@@ -5,6 +5,7 @@ import useAuth from '../../hooks/useAuth.js'
 import userService from '../../services/userService.js'
 import { getAvatarUrl } from '../../services/studentService.js'
 import useLanguage from '../../hooks/useLanguage.js'
+import useTheme from '../../hooks/useTheme.js'
 import LanguageToggle from '../common/LanguageToggle.jsx'
 import ThemeToggle from '../common/ThemeToggle.jsx'
 
@@ -43,10 +44,12 @@ function getDisplayName(account) {
 }
 
 function DashboardLayout({ role }) {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const { t } = useLanguage()
+  const { appearance } = useTheme()
   const [displayName, setDisplayName] = useState(() => getDisplayName(user))
   const [universityName, setUniversityName] = useState(
     user?.university && typeof user.university === 'object' ? user.university.name || '' : '',
@@ -86,11 +89,36 @@ function DashboardLayout({ role }) {
 
   return (
     <div className={`dashboard-shell dashboard-shell-${role}`}>
-      <aside className="dashboard-sidebar">
-        <Link className="dashboard-brand" to={`/${role}`}>EU-ARCP <span>{t(role === 'lecturer' ? 'Lecturer' : 'Student')}</span></Link>
-        <nav aria-label={`${role} navigation`} className="nav flex-column dashboard-nav">
+      <aside className={`dashboard-sidebar${mobileNavOpen ? ' is-open' : ''}`}>
+        <div className="dashboard-brand-row">
+          <Link className="dashboard-brand" to={`/${role}`} onClick={() => setMobileNavOpen(false)}>
+            <img alt="" src={appearance.logoUrl || '/image.png'} style={{ width: 32, height: 32, objectFit: 'contain' }} />
+            <strong>{appearance.brandName || 'EU-ARCP'}</strong>
+            <span>{t(role === 'lecturer' ? 'Lecturer' : 'Student')}</span>
+          </Link>
+          <button
+            aria-controls={`${role}-navigation`}
+            aria-expanded={mobileNavOpen}
+            aria-label={t(mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu')}
+            className="dashboard-mobile-menu-toggle"
+            onClick={() => setMobileNavOpen((open) => !open)}
+            type="button"
+          >
+            <svg aria-hidden="true" fill="none" height="20" viewBox="0 0 24 24" width="20">
+              <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
+            </svg>
+            <span>{t(mobileNavOpen ? 'Close menu' : 'Menu')}</span>
+          </button>
+        </div>
+        <nav aria-label={`${role} navigation`} className="nav flex-column dashboard-nav" id={`${role}-navigation`}>
           {links.map(([label, to, end]) => (
-            <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} end={end} key={to} to={to}>
+            <NavLink
+              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              end={end}
+              key={to}
+              onClick={() => setMobileNavOpen(false)}
+              to={to}
+            >
               {t(label)}
             </NavLink>
           ))}
@@ -109,18 +137,18 @@ function DashboardLayout({ role }) {
               <span className="text-secondary small text-capitalize">{t(role === 'lecturer' ? 'Lecturer' : 'Student')}</span>
             </div>
           </div>
-          <button className="btn btn-outline-secondary btn-sm mt-1" onClick={handleLogout} type="button">
+          <button className="btn btn-outline-secondary btn-sm mt-1 w-100" onClick={handleLogout} type="button">
             {t('Sign out')}
           </button>
         </div>
       </aside>
       <main className="dashboard-main">
         <header className="dashboard-header">
-          <div>
-            <span className="fw-semibold d-block">{t('Academic Resource Collaboration Platform')}</span>
+          <div className="dashboard-header-info">
+            <span className="dashboard-header-title fw-semibold d-block">{t(appearance.headerSubtitle || 'Academic Resource Collaboration Platform')}</span>
             <span className="text-secondary small">{universityName || (universityLoadError ? 'University unavailable' : '')}</span>
           </div>
-          <div className="d-flex align-items-center gap-2">
+          <div className="dashboard-header-controls">
             <LanguageToggle />
             <ThemeToggle size="sm" />
           </div>

@@ -61,30 +61,36 @@ function Users() {
       records={filteredUsers}
       title="Users"
       toolbar={(
-        <>
+        <div className="users-toolbar">
           <span className="fw-semibold">{filteredUsers.length} users</span>
-          <div className="d-flex flex-wrap gap-2">
-            <input
-              aria-label={t('Search users')}
-              className="form-control"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('Search name, email, phone or username')}
-              type="search"
-              value={query}
-            />
-            <select aria-label={t('Filter by role')} className="form-select" onChange={(event) => setRole(event.target.value)} value={role}>
-              <option value="">{t('All roles')}</option>
-              <option value="student">{t('Student')}</option>
-              <option value="lecturer">{t('Lecturer')}</option>
-              <option value="admin">{t('Admin')}</option>
-            </select>
-            <select aria-label={t('Filter by status')} className="form-select" onChange={(event) => setStatus(event.target.value)} value={status}>
-              <option value="">{t('All statuses')}</option>
-              <option value="active">{t('Active')}</option>
-              <option value="suspended">{t('Suspended')}</option>
-            </select>
+          <div className="row g-2 flex-grow-1 justify-content-xl-end">
+            <div className="col-12 col-sm-6 col-xl-5">
+              <input
+                aria-label={t('Search users')}
+                className="form-control h-100"
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t('Search name, email, phone or username')}
+                type="search"
+                value={query}
+              />
+            </div>
+            <div className="col-6 col-sm-3 col-xl-2">
+              <select aria-label={t('Filter by role')} className="form-select h-100" onChange={(event) => setRole(event.target.value)} value={role}>
+                <option value="">{t('All roles')}</option>
+                <option value="student">{t('Student')}</option>
+                <option value="lecturer">{t('Lecturer')}</option>
+                <option value="admin">{t('Admin')}</option>
+              </select>
+            </div>
+            <div className="col-6 col-sm-3 col-xl-2">
+              <select aria-label={t('Filter by status')} className="form-select h-100" onChange={(event) => setStatus(event.target.value)} value={status}>
+                <option value="">{t('All statuses')}</option>
+                <option value="active">{t('Active')}</option>
+                <option value="suspended">{t('Suspended')}</option>
+              </select>
+            </div>
           </div>
-        </>
+        </div>
       )}
       error={error}
     >

@@ -20,7 +20,7 @@ async function withServer(run) {
 
 test('protected API routes reject unauthenticated requests before database access', async () => {
   await withServer(async (baseUrl) => {
-    const [userResponse, adminResponse, passwordResetResponse, resourceWriteResponse, deleteUserResponse, postWriteResponse, appearanceWriteResponse, maintenanceWriteResponse, chatSettingsWriteResponse, privateMessagesResponse, groupMessagesResponse, groupReactionResponse, materialDownloadResponse, hideConversationResponse, pinConversationResponse, blockConversationResponse, reactionResponse, deleteMessageResponse] = await Promise.all([
+    const [userResponse, adminResponse, passwordResetResponse, resourceWriteResponse, deleteUserResponse, postWriteResponse, appearanceWriteResponse, appearanceImageWriteResponse, maintenanceWriteResponse, chatSettingsWriteResponse, privateMessagesResponse, groupMessagesResponse, groupReactionResponse, materialDownloadResponse, hideConversationResponse, pinConversationResponse, blockConversationResponse, reactionResponse, deleteMessageResponse] = await Promise.all([
       fetch(`${baseUrl}/api/users/me`),
       fetch(`${baseUrl}/api/admin/dashboard`),
       fetch(`${baseUrl}/api/admin/users/password-reset`, {
@@ -42,6 +42,10 @@ test('protected API routes reject unauthenticated requests before database acces
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ primaryColor: '#2563eb', backgroundColor: '#f4f7fb' }),
+      }),
+      fetch(`${baseUrl}/api/site/appearance/image`, {
+        method: 'POST',
+        body: new FormData(),
       }),
       fetch(`${baseUrl}/api/site/maintenance`, {
         method: 'PUT',
@@ -87,6 +91,7 @@ test('protected API routes reject unauthenticated requests before database acces
     assert.equal(deleteUserResponse.status, 401);
     assert.equal(postWriteResponse.status, 401)
     assert.equal(appearanceWriteResponse.status, 401)
+    assert.equal(appearanceImageWriteResponse.status, 401)
     assert.equal(maintenanceWriteResponse.status, 401)
     assert.equal(chatSettingsWriteResponse.status, 401)
     assert.equal(privateMessagesResponse.status, 401)

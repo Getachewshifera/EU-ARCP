@@ -17,20 +17,20 @@ function AdminListPage({
   const { t } = useLanguage()
 
   return (
-    <section>
-      <div className="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
+    <section className="admin-list-page">
+      <div className="admin-list-heading d-flex flex-wrap align-items-start justify-content-between gap-3 mb-4">
         <div>
           <h1 className="h3 mb-1">{t(title)}</h1>
           <p className="text-secondary mb-0">{t(description)}</p>
         </div>
-        <button className="btn btn-outline-secondary" disabled={loading} onClick={onRefresh} type="button">
+        <button className="btn btn-outline-secondary admin-list-refresh" disabled={loading} onClick={onRefresh} type="button">
           {t('Refresh')}
         </button>
       </div>
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
-      <div className="card">
+      <div className="card admin-list-card">
         {toolbar && (
-          <div className="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
+          <div className="card-header bg-white admin-list-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
             {toolbar}
           </div>
         )}

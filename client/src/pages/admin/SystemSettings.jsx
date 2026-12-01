@@ -1,29 +1,29 @@
 import { useEffect, useState } from 'react'
-import AdminResourcePage from '../../components/admin/AdminResourcePage.jsx'
 import PasswordInput from '../../components/common/PasswordInput.jsx'
 import adminService from '../../services/adminService.js'
 import userService from '../../services/userService.js'
 import { getPasswordPolicyError, PASSWORD_HINT, PASSWORD_PATTERN } from '../../utils/passwordPolicy.js'
 import useTheme from '../../hooks/useTheme.js'
 import useLanguage from '../../hooks/useLanguage.js'
-
-const DEFAULT_APPEARANCE = {
-  primaryColor: '#2563eb',
-  backgroundColor: '#f4f7fb',
-}
+import DEFAULT_APPEARANCE from '../../constants/siteAppearance.js'
 
 const DEFAULT_MAINTENANCE_MESSAGE = 'The platform is temporarily unavailable while scheduled maintenance is in progress. Please try again later.'
 
-const fields = [
-  { name: 'key', label: 'Setting key', required: true },
-  { name: 'value', label: 'Value', required: true },
-  { name: 'description', label: 'Description', type: 'textarea' },
-]
-
-const columns = [
-  { key: 'key', label: 'Setting' },
-  { key: 'value', label: 'Value' },
-  { key: 'description', label: 'Description' },
+const WEBSITE_CONTENT_FIELDS = [
+  { name: 'brandName', label: 'Website name', maxLength: 80 },
+  { name: 'pageTitle', label: 'Browser page title', maxLength: 160 },
+  { name: 'pageDescription', label: 'Browser description', maxLength: 300, rows: 2 },
+  { name: 'headerSubtitle', label: 'Header subtitle', maxLength: 120 },
+  { name: 'footerText', label: 'Footer text', maxLength: 250 },
+  { name: 'heroEyebrow', label: 'Home hero label', maxLength: 100 },
+  { name: 'heroTitle', label: 'Home hero heading', maxLength: 300, rows: 3 },
+  { name: 'heroDescription', label: 'Home hero body', maxLength: 1200, rows: 3 },
+  { name: 'heroImageAlt', label: 'Hero image description (alt text)', maxLength: 160 },
+  { name: 'heroCaption', label: 'Hero image caption', maxLength: 250 },
+  { name: 'aboutTitle', label: 'About section heading', maxLength: 200 },
+  { name: 'aboutContent', label: 'About section body', maxLength: 5000, rows: 8 },
+  { name: 'aboutTagline', label: 'About section tagline', maxLength: 200 },
+  { name: 'aboutTaglineDescription', label: 'About tagline description', maxLength: 300, rows: 2 },
 ]
 
 function AppearanceSettings({ appearance, appearanceError, updateAppearance }) {
@@ -97,6 +97,142 @@ function AppearanceSettings({ appearance, appearanceError, updateAppearance }) {
           <p className="mb-3">{t('The primary color updates links, buttons, and highlights.')}</p>
           <button className="btn btn-primary btn-sm" type="button">Example action</button>
         </div>
+      </div>
+    </section>
+  )
+}
+
+function getWebsiteContent(appearance) {
+  return Object.fromEntries(
+    [...WEBSITE_CONTENT_FIELDS.map(({ name }) => name), 'logoUrl', 'heroImageUrl']
+      .map((field) => [field, appearance[field] ?? DEFAULT_APPEARANCE[field]]),
+  )
+}
+
+function WebsiteContentSettings({ appearance, appearanceError, updateAppearance, uploadAppearanceImage }) {
+  const { t } = useLanguage()
+  const [edited, setEdited] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [uploadingField, setUploadingField] = useState('')
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+  const form = { ...getWebsiteContent(appearance), ...edited }
+
+  function updateField(event) {
+    setEdited((current) => ({ ...current, [event.target.name]: event.target.value }))
+    setSuccess('')
+  }
+
+  async function saveContent(event) {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    setSuccess('')
+    try {
+      await updateAppearance(form)
+      setEdited({})
+      setSuccess(t('Website content saved and applied across the site.'))
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || t('Unable to save website content.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function uploadImage(field, event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    setUploadingField(field)
+    setError('')
+    setSuccess('')
+    try {
+      const updatedAppearance = await uploadAppearanceImage(field, file)
+      setEdited((current) => ({ ...current, [field]: updatedAppearance[field] }))
+      setSuccess(t('Image uploaded and applied. Save any text changes separately.'))
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || t('Unable to upload the image.'))
+    } finally {
+      setUploadingField('')
+    }
+  }
+
+  return (
+    <section className="card mb-4" aria-labelledby="website-content-heading">
+      <div className="card-body">
+        <div className="mb-4">
+          <h2 className="h5 mb-1" id="website-content-heading">{t('Website branding and content')}</h2>
+          <p className="text-secondary mb-0">{t('Update the public website name, page title, home page copy, and images. Uploaded images must be JPEG, PNG, or WebP and no larger than 5 MB.')}</p>
+        </div>
+        {appearanceError && <div className="alert alert-warning" role="status">{appearanceError}</div>}
+        {error && <div className="alert alert-danger" role="alert">{error}</div>}
+        {success && <div className="alert alert-success" role="status">{success}</div>}
+        <form onSubmit={saveContent}>
+          <div className="row g-3">
+            {WEBSITE_CONTENT_FIELDS.map(({ name, label, maxLength, rows }) => (
+              <div className={rows && rows >= 5 ? 'col-12' : rows ? 'col-12 col-lg-6' : 'col-12 col-md-6'} key={name}>
+                <label className="form-label fw-semibold" htmlFor={`website-${name}`}>{t(label)}</label>
+                {rows ? (
+                  <textarea
+                    className="form-control"
+                    id={`website-${name}`}
+                    maxLength={maxLength}
+                    name={name}
+                    onChange={updateField}
+                    required={['pageDescription', 'heroTitle', 'heroDescription', 'aboutTitle', 'aboutContent'].includes(name)}
+                    rows={rows}
+                    value={form[name]}
+                  />
+                ) : (
+                  <input
+                    className="form-control"
+                    id={`website-${name}`}
+                    maxLength={maxLength}
+                    name={name}
+                    onChange={updateField}
+                    required={['brandName', 'pageTitle', 'headerSubtitle'].includes(name)}
+                    type="text"
+                    value={form[name]}
+                  />
+                )}
+              </div>
+            ))}
+
+            <div className="col-12 col-lg-6">
+              <label className="form-label fw-semibold" htmlFor="website-logo-url">{t('Logo image URL')}</label>
+              <input className="form-control" id="website-logo-url" maxLength="2048" name="logoUrl" onChange={updateField} type="text" value={form.logoUrl} />
+              <div className="d-flex align-items-center gap-3 mt-2">
+                <img alt={t('Website logo preview')} src={form.logoUrl || DEFAULT_APPEARANCE.logoUrl} style={{ width: 64, height: 64, objectFit: 'contain' }} />
+                <label className="btn btn-outline-secondary btn-sm mb-0" htmlFor="website-logo-upload">
+                  {t(uploadingField === 'logoUrl' ? 'Uploading…' : 'Upload logo')}
+                </label>
+                <input accept="image/jpeg,image/png,image/webp" className="visually-hidden" disabled={Boolean(uploadingField)} id="website-logo-upload" onChange={(event) => uploadImage('logoUrl', event)} type="file" />
+              </div>
+            </div>
+            <div className="col-12 col-lg-6">
+              <label className="form-label fw-semibold" htmlFor="website-hero-image-url">{t('Home hero image URL')}</label>
+              <input className="form-control" id="website-hero-image-url" maxLength="2048" name="heroImageUrl" onChange={updateField} type="text" value={form.heroImageUrl} />
+              <div className="d-flex align-items-center gap-3 mt-2">
+                <img alt={t('Home hero image preview')} src={form.heroImageUrl || DEFAULT_APPEARANCE.heroImageUrl} style={{ width: 96, height: 64, objectFit: 'cover', borderRadius: 6 }} />
+                <label className="btn btn-outline-secondary btn-sm mb-0" htmlFor="website-hero-upload">
+                  {t(uploadingField === 'heroImageUrl' ? 'Uploading…' : 'Upload hero image')}
+                </label>
+                <input accept="image/jpeg,image/png,image/webp" className="visually-hidden" disabled={Boolean(uploadingField)} id="website-hero-upload" onChange={(event) => uploadImage('heroImageUrl', event)} type="file" />
+              </div>
+            </div>
+          </div>
+          <div className="d-flex flex-wrap gap-2 mt-4">
+            <button className="btn btn-primary" disabled={saving || Boolean(uploadingField)} type="submit">{t(saving ? 'Saving…' : 'Save website content')}</button>
+            <button
+              className="btn btn-outline-secondary"
+              onClick={() => { setEdited(getWebsiteContent(DEFAULT_APPEARANCE)); setSuccess('') }}
+              type="button"
+            >
+              {t('Use default website content')}
+            </button>
+          </div>
+        </form>
       </div>
     </section>
   )
@@ -430,6 +566,7 @@ function SystemSettings() {
     appearance,
     appearanceError,
     updateAppearance,
+    uploadAppearanceImage,
     maintenance,
     maintenanceLoading,
     maintenanceError,
@@ -448,6 +585,12 @@ function SystemSettings() {
         appearanceError={appearanceError}
         updateAppearance={updateAppearance}
       />
+      <WebsiteContentSettings
+        appearance={appearance}
+        appearanceError={appearanceError}
+        updateAppearance={updateAppearance}
+        uploadAppearanceImage={uploadAppearanceImage}
+      />
       {maintenanceLoading ? (
         <div className="card card-body mb-4 text-secondary" role="status">{t('Loading maintenance settings…')}</div>
       ) : (
@@ -459,14 +602,6 @@ function SystemSettings() {
       )}
       <ChatAvailabilitySettings />
       <AccountSecuritySettings />
-      <AdminResourcePage
-        columns={columns}
-        createLabel="Add setting"
-        description={t('Manage additional platform-wide values exposed to administrators.')}
-        fields={fields}
-        resource="settings"
-        title="Additional settings"
-      />
     </section>
   )
 }

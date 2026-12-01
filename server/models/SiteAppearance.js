@@ -1,10 +1,87 @@
 // Purpose: Stores the global public appearance selected by an administrator.
 const mongoose = require('mongoose');
+const DEFAULT_APPEARANCE = require('../config/siteAppearanceDefaults');
 
 const schema = new mongoose.Schema({
   key: { type: String, default: 'main', unique: true, immutable: true },
-  primaryColor: { type: String, required: true },
-  backgroundColor: { type: String, required: true },
+  primaryColor: { type: String, default: DEFAULT_APPEARANCE.primaryColor, required: true },
+  backgroundColor: { type: String, default: DEFAULT_APPEARANCE.backgroundColor, required: true },
+  brandName: { type: String, default: DEFAULT_APPEARANCE.brandName, trim: true, maxlength: 80 },
+  pageTitle: {
+    type: String,
+    default: DEFAULT_APPEARANCE.pageTitle,
+    trim: true,
+    maxlength: 160,
+  },
+  pageDescription: {
+    type: String,
+    default: DEFAULT_APPEARANCE.pageDescription,
+    trim: true,
+    maxlength: 300,
+  },
+  headerSubtitle: {
+    type: String,
+    default: DEFAULT_APPEARANCE.headerSubtitle,
+    trim: true,
+    maxlength: 120,
+  },
+  logoUrl: { type: String, default: DEFAULT_APPEARANCE.logoUrl, trim: true, maxlength: 2048 },
+  heroEyebrow: { type: String, default: DEFAULT_APPEARANCE.heroEyebrow, trim: true, maxlength: 100 },
+  heroTitle: {
+    type: String,
+    default: DEFAULT_APPEARANCE.heroTitle,
+    trim: true,
+    maxlength: 300,
+  },
+  heroDescription: {
+    type: String,
+    default: DEFAULT_APPEARANCE.heroDescription,
+    trim: true,
+    maxlength: 1200,
+  },
+  heroImageUrl: { type: String, default: DEFAULT_APPEARANCE.heroImageUrl, trim: true, maxlength: 2048 },
+  heroImageAlt: {
+    type: String,
+    default: DEFAULT_APPEARANCE.heroImageAlt,
+    trim: true,
+    maxlength: 160,
+  },
+  heroCaption: {
+    type: String,
+    default: DEFAULT_APPEARANCE.heroCaption,
+    trim: true,
+    maxlength: 250,
+  },
+  aboutTitle: {
+    type: String,
+    default: DEFAULT_APPEARANCE.aboutTitle,
+    trim: true,
+    maxlength: 200,
+  },
+  aboutContent: {
+    type: String,
+    default: DEFAULT_APPEARANCE.aboutContent,
+    trim: true,
+    maxlength: 5000,
+  },
+  aboutTagline: {
+    type: String,
+    default: DEFAULT_APPEARANCE.aboutTagline,
+    trim: true,
+    maxlength: 200,
+  },
+  aboutTaglineDescription: {
+    type: String,
+    default: DEFAULT_APPEARANCE.aboutTaglineDescription,
+    trim: true,
+    maxlength: 300,
+  },
+  footerText: {
+    type: String,
+    default: DEFAULT_APPEARANCE.footerText,
+    trim: true,
+    maxlength: 250,
+  },
   maintenanceMode: { type: Boolean, default: false },
   chatEnabled: { type: Boolean, default: true },
   maintenanceMessage: {
