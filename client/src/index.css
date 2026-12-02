@@ -2541,12 +2541,47 @@ html[data-site-motion="off"] *::after {
   scroll-behavior: auto !important;
 }
 
+html[data-site-motion="on"][data-site-animation-style="fade"] .btn:not(:disabled):hover,
+html[data-site-motion="on"][data-site-animation-style="fade"] .btn:not(:disabled):focus-visible,
+.site-animation-preview[data-site-motion="on"][data-animation-style="fade"]:hover,
+.site-animation-preview[data-site-motion="on"][data-animation-style="fade"]:focus-visible {
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 0.2rem rgba(var(--site-animation-color-rgb, 37, 99, 235), 0.22);
+}
+
+html[data-site-motion="on"][data-site-animation-style="slide"] .btn:not(:disabled):hover,
+html[data-site-motion="on"][data-site-animation-style="slide"] .btn:not(:disabled):focus-visible,
+.site-animation-preview[data-site-motion="on"][data-animation-style="slide"]:hover,
+.site-animation-preview[data-site-motion="on"][data-animation-style="slide"]:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 0.2rem rgba(var(--site-animation-color-rgb, 37, 99, 235), 0.22);
+}
+
+html[data-site-motion="on"][data-site-animation-style="scale"] .btn:not(:disabled):hover,
+html[data-site-motion="on"][data-site-animation-style="scale"] .btn:not(:disabled):focus-visible,
+.site-animation-preview[data-site-motion="on"][data-animation-style="scale"]:hover,
+.site-animation-preview[data-site-motion="on"][data-animation-style="scale"]:focus-visible {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 0.2rem rgba(var(--site-animation-color-rgb, 37, 99, 235), 0.22);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html[data-site-motion="on"] *,
   html[data-site-motion="on"] *::before,
   html[data-site-motion="on"] *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+
+  html[data-site-motion="on"][data-site-animation-style="slide"] .btn:not(:disabled):hover,
+  html[data-site-motion="on"][data-site-animation-style="slide"] .btn:not(:disabled):focus-visible,
+  html[data-site-motion="on"][data-site-animation-style="scale"] .btn:not(:disabled):hover,
+  html[data-site-motion="on"][data-site-animation-style="scale"] .btn:not(:disabled):focus-visible,
+  .site-animation-preview[data-site-motion="on"][data-animation-style="slide"]:hover,
+  .site-animation-preview[data-site-motion="on"][data-animation-style="slide"]:focus-visible,
+  .site-animation-preview[data-site-motion="on"][data-animation-style="scale"]:hover,
+  .site-animation-preview[data-site-motion="on"][data-animation-style="scale"]:focus-visible {
+    transform: none !important;
   }
 }
 

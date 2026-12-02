@@ -48,6 +48,9 @@ const userService = {
   listPrograms(department) {
     return api.get('/academic/programs', { params: { department } })
   },
+  listAcademicYears(program) {
+    return api.get('/academic/years', { params: { program } })
+  },
 }
 
 export default userService

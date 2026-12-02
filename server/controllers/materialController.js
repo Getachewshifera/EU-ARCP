@@ -4,6 +4,8 @@ const fsPromises = require('fs/promises');
 const path = require('path');
 const mongoose = require('mongoose');
 const Material = require('../models/Material');
+const PaymentSettings = require('../models/PaymentSettings');
+const Subscription = require('../models/Subscription');
 const Category = require('../models/Category');
 const ActivityLog = require('../models/ActivityLog');
 const { uploadDirectory } = require('../middleware/uploadMiddleware');
@@ -16,6 +18,7 @@ const {
   validateMaterialFile,
 } = require('../services/fileService');
 const { validateMaterialInput } = require('../validators/materialValidator');
+const telebirrService = require('../services/telebirrService');
 
 const SIGNED_URL_TTL_SECONDS = 60;
 
@@ -217,6 +220,27 @@ async function loadAccessibleMaterial(request, response) {
   if (!await canAccessMaterial(request.user, item)) {
     response.status(403).json({ message: 'You are not allowed to access this material.' });
     return null;
+  }
+  const uploaderId = item.uploader?._id ?? item.uploader;
+  const isPrivileged = isAdmin(request.user) || idsMatch(uploaderId, request.user._id);
+  if (!isPrivileged) {
+    const settings = await PaymentSettings.findById('global').select('paymentsEnabled subscriptionPriceETB').lean();
+    if (settings?.paymentsEnabled === true) {
+      const subscription = await Subscription.exists({
+        user: request.user._id,
+        expiresAt: { $gt: new Date() },
+      });
+      if (!subscription) {
+        response.status(402).json({
+          code: 'PAYMENT_REQUIRED',
+          message: 'A five-day subscription is required to open or download academic materials.',
+          priceETB: settings.subscriptionPriceETB ?? 10,
+          durationDays: 5,
+          providers: { telebirr: telebirrService.isConfigured(), cbe: false },
+        });
+        return null;
+      }
+    }
   }
   return item;
 }

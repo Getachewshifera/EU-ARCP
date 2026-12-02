@@ -18,6 +18,8 @@ test('appearance validation accepts only six-digit hex colors and bounded image 
     imageBrightness: 120,
     animationsEnabled: false,
     transitionDuration: 400,
+    animationStyle: 'scale',
+    animationColor: '#aBcDeF',
   }).value, {
     primaryColor: '#1a2b3c',
     backgroundColor: '#f4f7fb',
@@ -30,6 +32,8 @@ test('appearance validation accepts only six-digit hex colors and bounded image 
     imageBrightness: 120,
     animationsEnabled: false,
     transitionDuration: 400,
+    animationStyle: 'scale',
+    animationColor: '#abcdef',
   });
 
   assert.match(validateAppearance({
@@ -45,6 +49,9 @@ test('appearance validation accepts only six-digit hex colors and bounded image 
   assert.match(validateAppearance({ imageBrightness: 90.5 }).error, /whole number/);
   assert.match(validateAppearance({ animationsEnabled: 'false' }).error, /boolean/);
   assert.match(validateAppearance({ transitionDuration: 1001 }).error, /between 0 and 1000/);
+  assert.match(validateAppearance({ animationStyle: 'spin' }).error, /animationStyle/);
+  assert.match(validateAppearance({ animationColor: 'blue' }).error, /hexadecimal/);
+  assert.match(validateAppearance({ animationColor: null }).error, /hexadecimal/);
   assert.deepEqual(validateAppearance({ headerBackgroundColor: null }).value, {
     headerBackgroundColor: null,
   });

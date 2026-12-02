@@ -7,6 +7,7 @@ const University = require('../models/University');
 const College = require('../models/College');
 const Department = require('../models/Department');
 const Program = require('../models/Program');
+const AcademicYear = require('../models/AcademicYear');
 const RegistrationRequest = require('../models/RegistrationRequest');
 const { sendActivationEmail } = require('../services/emailService');
 const { saveAndSendOtp } = require('../services/otpService');
@@ -39,7 +40,9 @@ function publicUser(user) {
   return account;
 }
 
-async function validateAcademicReferences({ universityId, collegeId, departmentId, programId, level }) {
+async function validateAcademicReferences({
+  universityId, collegeId, departmentId, programId, academicYear, level,
+}) {
   const university = universityId ? await University.findById(universityId).lean() : null;
   if (!university) {
     throw new Error('The selected university was not found.');
@@ -57,6 +60,9 @@ async function validateAcademicReferences({ universityId, collegeId, departmentI
     if (!department || String(department.university || department.college) !== String(university._id)) {
       throw new Error('The selected department does not belong to the selected university.');
     }
+    if (collegeId && String(department.college) !== String(collegeId)) {
+      throw new Error('The selected department does not belong to the selected college.');
+    }
   }
 
   if (programId) {
@@ -65,7 +71,9 @@ async function validateAcademicReferences({ universityId, collegeId, departmentI
       throw new Error('The selected program was not found.');
     }
     const department = await Department.findById(program.department).lean();
-    if (!department || String(department.university || department.college) !== String(university._id)) {
+    if (!department
+      || String(department.university || department.college) !== String(university._id)
+      || (departmentId && String(program.department) !== String(departmentId))) {
       throw new Error('The selected program does not match the selected academic structure.');
     }
   }
@@ -78,6 +86,13 @@ async function validateAcademicReferences({ universityId, collegeId, departmentI
   }
   if (level === 'student' && !programId) {
     throw new Error('Program is required for student registration.');
+  }
+  if (level === 'student' && !await AcademicYear.exists({
+    university: university._id,
+    program: programId,
+    name: academicYear,
+  })) {
+    throw new Error('Select an academic year configured for the selected program.');
   }
 
   return { university, collegeId, departmentId, programId };
@@ -112,14 +127,16 @@ async function register(request, response, next) {
     if (phone && !/^[+]?[(]?[0-9]{1,4}[)]?[-\s0-9]{6,}$/.test(phone)) {
       return response.status(400).json({ message: 'Enter a valid phone number.' });
     }
-    if (role === 'student' && (!academicYear || !/^(Year\s*\d+|\d+)$/.test(academicYear))) {
+    if (role === 'student' && (!academicYear || academicYear.length > 50)) {
       return response.status(400).json({ message: 'Academic year is required for student registration.' });
     }
     if (!mongoose.isValidObjectId(universityId)) {
       return response.status(400).json({ message: 'University reference is invalid.' });
     }
 
-    await validateAcademicReferences({ universityId, collegeId, departmentId, programId, level: role });
+    await validateAcademicReferences({
+      universityId, collegeId, departmentId, programId, academicYear, level: role,
+    });
 
     const existing = await User.findOne({ $or: [{ email }, { role, identityId }] }).lean();
     if (existing) {

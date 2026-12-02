@@ -7,6 +7,7 @@ const University = require('../models/University');
 const College = require('../models/College');
 const Department = require('../models/Department');
 const Program = require('../models/Program');
+const AcademicYear = require('../models/AcademicYear');
 const ActivityLog = require('../models/ActivityLog');
 const Group = require('../models/Group');
 const Message = require('../models/Message');
@@ -277,6 +278,8 @@ async function updateCurrentChatAppearance(request, response, next) {
   try {
     const user = await User.findById(request.user._id);
     if (!user) return response.status(404).json({ message: 'User was not found.' });
+    const previousProgram = String(user.program || '');
+    const previousAcademicYear = user.academicYear || '';
     for (const [field, value] of Object.entries(validation.value)) {
       user.set(`chatAppearance.${field}`, value);
     }
@@ -431,6 +434,16 @@ async function updateCurrentUser(request, response, next) {
       if (!program || !user.department || String(program.department) !== String(user.department)) {
         return response.status(400).json({ message: 'Select a program belonging to the selected department.' });
       }
+    }
+    if (user.role === 'student'
+      && user.academicYear
+      && (String(user.program || '') !== previousProgram || user.academicYear !== previousAcademicYear)
+      && !await AcademicYear.exists({
+      university: user.university,
+      program: user.program,
+      name: user.academicYear,
+    })) {
+      return response.status(400).json({ message: 'Select an academic year configured for the selected program.' });
     }
 
     await user.save();

@@ -27,6 +27,13 @@ const schema = new mongoose.Schema({
     max: 1000,
     required: true,
   },
+  animationStyle: {
+    type: String,
+    enum: ['fade', 'slide', 'scale'],
+    default: DEFAULT_APPEARANCE.animationStyle,
+    required: true,
+  },
+  animationColor: { type: String, default: DEFAULT_APPEARANCE.animationColor, required: true },
   brandName: { type: String, default: DEFAULT_APPEARANCE.brandName, trim: true, maxlength: 80 },
   pageTitle: {
     type: String,

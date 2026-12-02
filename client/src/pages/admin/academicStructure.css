@@ -1,0 +1,39 @@
+.academic-university-picker {
+  min-width: min(100%, 22rem);
+}
+
+.academic-tree-node {
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--bs-border-color, #dee2e6);
+  border-radius: 0.5rem;
+  background: var(--bs-body-bg, #fff);
+}
+
+.academic-tree-summary {
+  cursor: pointer;
+  padding: 0.75rem 1rem;
+  font-weight: 600;
+}
+
+.academic-tree-content {
+  padding: 0 1rem 0.75rem;
+}
+
+.academic-tree-actions,
+.academic-tree-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.academic-tree-children {
+  margin: 0.5rem 0 0 0.5rem;
+  padding-left: 1rem;
+  border-left: 2px solid var(--bs-border-color, #dee2e6);
+}
+
+.academic-add-button {
+  margin: 0.25rem 0;
+}

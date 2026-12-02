@@ -51,6 +51,8 @@ function applyAppearanceToDOM(appearance, theme) {
     imageBrightness,
     animationsEnabled,
     transitionDuration,
+    animationStyle,
+    animationColor,
   } = appearance
   const primaryRgb = primaryColor.match(/[0-9a-f]{2}/gi).map((part) => Number.parseInt(part, 16)).join(', ')
   const root = document.documentElement
@@ -77,6 +79,15 @@ function applyAppearanceToDOM(appearance, theme) {
   }
   root.style.setProperty('--site-image-brightness', `${imageBrightness}%`)
   root.dataset.siteMotion = animationsEnabled === false ? 'off' : 'on'
+  root.dataset.siteAnimationStyle = animationStyle || DEFAULT_APPEARANCE.animationStyle
+  const resolvedAnimationColor = /^#[0-9a-f]{6}$/i.test(animationColor || '')
+    ? animationColor
+    : DEFAULT_APPEARANCE.animationColor
+  const animationRgb = resolvedAnimationColor.match(/[0-9a-f]{2}/gi)
+    .map((part) => Number.parseInt(part, 16))
+    .join(', ')
+  root.style.setProperty('--site-animation-color', resolvedAnimationColor)
+  root.style.setProperty('--site-animation-color-rgb', animationRgb)
   root.style.setProperty(
     '--site-transition-duration',
     animationsEnabled === false ? '0ms' : `${transitionDuration}ms`,

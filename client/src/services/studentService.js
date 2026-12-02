@@ -20,6 +20,7 @@ const studentService = {
   listColleges: (university) => api.get('/academic/colleges', { params: { university } }),
   listDepartments: (college) => api.get('/academic/departments', { params: { college } }),
   listPrograms: (department) => api.get('/academic/programs', { params: { department } }),
+  listAcademicYears: (program) => api.get('/academic/years', { params: { program } }),
   changePassword: (data) => api.patch('/users/me/password', data),
   listMaterials: (params) => api.get('/materials', { params }),
   getMyMaterials: (params) => api.get('/materials/mine', { params }),

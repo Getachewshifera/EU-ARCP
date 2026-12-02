@@ -7,6 +7,7 @@ const resourcePaths = {
   departments: '/academic/departments',
   programs: '/academic/programs',
   courses: '/academic/courses',
+  academicYears: '/academic/years',
   categories: '/categories',
   groups: '/groups',
   settings: '/settings',
@@ -34,6 +35,14 @@ const adminService = {
 
   updateChatSettings(enabled) {
     return api.put('/site/chat', { enabled })
+  },
+
+  getPaymentSettings() {
+    return api.get('/admin/payment-settings')
+  },
+
+  updatePaymentSettings(settings) {
+    return api.put('/admin/payment-settings', settings)
   },
 
   getPosts() {
@@ -121,6 +130,18 @@ const adminService = {
 
   listResource(resource, params) {
     return api.get(getResourcePath(resource), { params })
+  },
+
+  getUniversityStructure(id) {
+    return api.get(`/universities/${encodeURIComponent(id)}/structure`)
+  },
+
+  getAcademicStructure(id) {
+    return api.get(`/universities/${encodeURIComponent(id)}/academic-structure`)
+  },
+
+  saveAcademicStructure(id, structure) {
+    return api.put(`/universities/${encodeURIComponent(id)}/academic-structure`, structure)
   },
 
   createResource(resource, values) {

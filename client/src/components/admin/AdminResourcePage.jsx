@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import adminService from '../../services/adminService.js'
 import AdminDataTable from './AdminDataTable.jsx'
 import { displayValue, getItems, getRecordId } from './adminData.js'
@@ -31,17 +32,20 @@ function AdminResourcePage({
   fields,
   columns,
   createLabel = 'Add record',
+  initialSearch = '',
 }) {
   const { t } = useLanguage()
+  const navigate = useNavigate()
   const [rows, setRows] = useState([])
   const [form, setForm] = useState({})
   const [editingId, setEditingId] = useState('')
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(initialSearch)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [fieldOptions, setFieldOptions] = useState({})
   const [optionsError, setOptionsError] = useState('')
+  const [universityHierarchy, setUniversityHierarchy] = useState(null)
   const optionResources = useMemo(
     () => [...new Set(fields.map((field) => field.optionsResource).filter(Boolean))],
     [fields],
@@ -121,7 +125,7 @@ function AdminResourcePage({
     setError('')
   }
 
-  function startEdit(row) {
+  function populateEditForm(row) {
     setEditingId(getRecordId(row))
     setForm(Object.fromEntries(fields.map((field) => {
       const value = row[field.name]
@@ -131,11 +135,50 @@ function AdminResourcePage({
     setError('')
   }
 
+  async function inspectUniversity(row, action) {
+    setForm({})
+    setEditingId('')
+    setError('')
+    setUniversityHierarchy({ action, loading: true, structure: null, error: '' })
+    try {
+      const response = await adminService.getUniversityStructure(getRecordId(row))
+      const structure = response.data?.structure
+      if (!structure) throw new Error('The server did not return the university structure.')
+      setUniversityHierarchy({ action, loading: false, structure, error: '' })
+      if (action === 'edit') populateEditForm(row)
+    } catch (requestError) {
+      setUniversityHierarchy({
+        action,
+        loading: false,
+        structure: null,
+        error: t(requestError.response?.data?.message || requestError.message || 'Unable to load the university structure.'),
+      })
+    }
+  }
+
+  function startEdit(row) {
+    if (resource === 'universities') {
+      inspectUniversity(row, 'edit')
+      return
+    }
+    populateEditForm(row)
+  }
+
   function updateField(name, value) {
     setForm((current) => {
       const next = { ...current, [name]: value }
-      fields.filter((field) => field.dependsOn === name)
-        .forEach((field) => { next[field.name] = getFieldDefaultValue(field) })
+      const clearedFields = new Set([name])
+      let foundDependent
+      do {
+        foundDependent = false
+        fields.forEach((field) => {
+          if (clearedFields.has(field.dependsOn) && !clearedFields.has(field.name)) {
+            next[field.name] = getFieldDefaultValue(field)
+            clearedFields.add(field.name)
+            foundDependent = true
+          }
+        })
+      } while (foundDependent)
       return next
     })
   }
@@ -162,17 +205,52 @@ function AdminResourcePage({
     }
   }
 
-  async function deleteRecord(row) {
-    const id = getRecordId(row)
-    if (!id || !window.confirm(t('Delete this record? This action cannot be undone.'))) return
-
+  async function performDelete(row) {
     setError('')
+    setSaving(true)
     try {
-      await adminService.deleteResource(resource, id)
+      await adminService.deleteResource(resource, getRecordId(row))
+      if (resource === 'universities') setUniversityHierarchy(null)
       await load()
     } catch (requestError) {
       setError(t(requestError.response?.data?.message || requestError.message || 'Unable to delete this record.'))
+    } finally {
+      setSaving(false)
     }
+  }
+
+  function deleteRecord(row) {
+    if (resource === 'universities') {
+      inspectUniversity(row, 'delete')
+      return
+    }
+    if (getRecordId(row) && window.confirm(t('Delete this record? This action cannot be undone.'))) {
+      performDelete(row)
+    }
+  }
+
+  function confirmDeleteUniversity() {
+    const university = universityHierarchy?.structure
+    if (!university || university.colleges.length) return
+    if (window.confirm(t('Delete this university? This action cannot be undone.'))) {
+      performDelete(university)
+    }
+  }
+
+  function manageHierarchyRecord(entity, record) {
+    navigate(`/admin/academic?entity=${encodeURIComponent(entity)}&search=${encodeURIComponent(record.name)}`)
+  }
+
+  function renderManageButton(entity, record) {
+    return (
+      <button
+        className="btn btn-sm btn-outline-primary ms-2"
+        onClick={() => manageHierarchyRecord(entity, record)}
+        type="button"
+      >
+        {t('Manage')}
+      </button>
+    )
   }
 
   const tableColumns = columns ?? fields.map((field) => ({
@@ -208,6 +286,113 @@ function AdminResourcePage({
 
       {error && <div className="alert alert-danger" role="alert">{error}</div>}
       {optionsError && <div className="alert alert-warning" role="alert">{optionsError}</div>}
+
+      {universityHierarchy && (
+        <section className="card mb-4" aria-labelledby="university-hierarchy-heading">
+          <div className="card-body">
+            <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+              <div>
+                <h2 className="h5 mb-1" id="university-hierarchy-heading">
+                  {t('University hierarchy')}{universityHierarchy.structure ? `: ${universityHierarchy.structure.name}` : ''}
+                </h2>
+                <p className="text-secondary mb-0">{t('Review all linked academic records before editing or deleting this university.')}</p>
+              </div>
+              <button
+                className="btn-close"
+                aria-label={t('Close hierarchy')}
+                onClick={() => {
+                  setUniversityHierarchy(null)
+                  setForm({})
+                  setEditingId('')
+                }}
+                type="button"
+              />
+            </div>
+            {universityHierarchy.loading && <div role="status">{t('Loading records…')}</div>}
+            {universityHierarchy.error && <div className="alert alert-danger" role="alert">{universityHierarchy.error}</div>}
+            {universityHierarchy.structure && (
+              <>
+                {universityHierarchy.structure.colleges.length ? (
+                  <ul className="mb-3">
+                    {universityHierarchy.structure.colleges.map((college) => (
+                      <li key={getRecordId(college)}>
+                        <strong>{t('College')}:</strong> {college.name}
+                        {renderManageButton('colleges', college)}
+                        {college.departments.length > 0 && (
+                          <ul>
+                            {college.departments.map((department) => (
+                              <li key={getRecordId(department)}>
+                                <strong>{t('Department')}:</strong> {department.name}
+                                {renderManageButton('departments', department)}
+                                {department.programs.length > 0 && (
+                                  <ul>
+                                    {department.programs.map((program) => (
+                                      <li key={getRecordId(program)}>
+                                        <strong>{t('Program')}:</strong> {program.name}
+                                        {renderManageButton('programs', program)}
+                                        {program.academicYears.length > 0 && (
+                                          <ul>
+                                            {program.academicYears.map((academicYear) => (
+                                              <li key={getRecordId(academicYear)}>
+                                                <strong>{t('Academic year')}:</strong> {academicYear.name}
+                                                {renderManageButton('academicYears', academicYear)}
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        )}
+                                        {program.courses.length > 0 && (
+                                          <ul>
+                                            {program.courses.map((course) => (
+                                              <li key={getRecordId(course)}>
+                                                <strong>{t('Course')}:</strong> {course.name}
+                                                {renderManageButton('courses', course)}
+                                              </li>
+                                            ))}
+                                          </ul>
+                                        )}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                                {department.courses.length > 0 && (
+                                  <ul>
+                                    {department.courses.map((course) => (
+                                      <li key={getRecordId(course)}>
+                                        <strong>{t('Course')}:</strong> {course.name}
+                                        {renderManageButton('courses', course)}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-secondary">{t('No colleges or other academic records are linked to this university.')}</p>
+                )}
+                {universityHierarchy.action === 'edit' && (
+                  <p className="mb-0">{t('The university edit form is available below.')}</p>
+                )}
+                {universityHierarchy.action === 'delete' && (
+                  universityHierarchy.structure.colleges.length ? (
+                    <div className="alert alert-warning mb-0" role="status">
+                      {t('Delete linked records individually using Manage before deleting this university.')}
+                    </div>
+                  ) : (
+                    <button className="btn btn-danger" disabled={saving} onClick={confirmDeleteUniversity} type="button">
+                      {t('Delete university')}
+                    </button>
+                  )
+                )}
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {(editingId || Object.keys(form).length > 0) && (
         <form className="card card-body mb-4" onSubmit={submitForm}>

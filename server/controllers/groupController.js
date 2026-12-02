@@ -104,7 +104,7 @@ async function get(request, response, next) {
   try {
     const group = await Group.findById(request.params.id)
       .populate("owner", "name email role")
-      .populate("members", "name email role")
+      .populate("members", "name firstName middleName lastName username email role profilePhoto")
       .populate("admins", "name email role");
     if (
       !group ||

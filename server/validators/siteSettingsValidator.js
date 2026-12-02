@@ -27,6 +27,7 @@ const COLOR_FIELDS = new Set([
   'footerTextColor',
   'cardBackgroundColor',
   'textColor',
+  'animationColor',
 ]);
 
 function validateAppearance(input) {
@@ -35,6 +36,7 @@ function validateAppearance(input) {
     'imageBrightness',
     'animationsEnabled',
     'transitionDuration',
+    'animationStyle',
     ...Object.keys(MAX_LENGTHS),
   ]);
   if (!input || typeof input !== 'object' || Array.isArray(input)
@@ -47,6 +49,9 @@ function validateAppearance(input) {
   for (const field of Object.keys(input)) {
     if (COLOR_FIELDS.has(field)) {
       if (input[field] === null) {
+        if (field === 'animationColor') {
+          return { error: 'animationColor must be a six-digit hexadecimal color.' };
+        }
         value[field] = null;
         continue;
       }
@@ -76,6 +81,14 @@ function validateAppearance(input) {
     if (field === 'transitionDuration') {
       if (!Number.isInteger(input[field]) || input[field] < 0 || input[field] > 1000) {
         return { error: 'transitionDuration must be a whole number between 0 and 1000.' };
+      }
+      value[field] = input[field];
+      continue;
+    }
+
+    if (field === 'animationStyle') {
+      if (!['fade', 'slide', 'scale'].includes(input[field])) {
+        return { error: 'animationStyle must be fade, slide, or scale.' };
       }
       value[field] = input[field];
       continue;

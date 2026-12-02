@@ -35,6 +35,7 @@ const APPEARANCE_COLOR_FIELDS = [
   { name: 'footerTextColor', label: 'Footer text color', defaultColor: '#475569' },
   { name: 'cardBackgroundColor', label: 'Box and card background color', defaultColor: '#ffffff' },
   { name: 'textColor', label: 'Main text color', defaultColor: '#1e293b' },
+  { name: 'animationColor', label: 'Animation highlight color', defaultColor: '#2563eb' },
 ]
 
 function getAppearanceForm(appearance) {
@@ -48,6 +49,7 @@ function getAppearanceForm(appearance) {
     imageBrightness: appearance.imageBrightness ?? DEFAULT_APPEARANCE.imageBrightness,
     animationsEnabled: appearance.animationsEnabled ?? DEFAULT_APPEARANCE.animationsEnabled,
     transitionDuration: appearance.transitionDuration ?? DEFAULT_APPEARANCE.transitionDuration,
+    animationStyle: appearance.animationStyle ?? DEFAULT_APPEARANCE.animationStyle,
   }
 }
 
@@ -88,7 +90,7 @@ function AppearanceSettings({ appearance, appearanceError, updateAppearance }) {
       <div className="card-body">
         <div className="mb-4">
           <h2 className="h5 mb-1" id="appearance-heading">{t('Site appearance')}</h2>
-          <p className="text-secondary mb-0">{t('Customize light-mode site colors, homepage hero-image brightness, and motion settings. Dark mode retains a high-contrast palette. Animation and transition duration ranges from 0 to 1000 ms.')}</p>
+          <p className="text-secondary mb-0">{t('Customize site colors, animation style and highlight color, homepage hero-image brightness, and motion settings. Dark mode retains a high-contrast palette. Animation and transition duration ranges from 0 to 1000 ms.')}</p>
         </div>
         {appearanceError && <div className="alert alert-warning" role="status">{appearanceError}</div>}
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
@@ -157,6 +159,21 @@ function AppearanceSettings({ appearance, appearanceError, updateAppearance }) {
                 value={form.transitionDuration}
               />
             </div>
+            <div className="col-12 col-lg-6">
+              <label className="form-label fw-semibold" htmlFor="site-animation-style">{t('Animation style')}</label>
+              <select
+                className="form-select"
+                disabled={!form.animationsEnabled}
+                id="site-animation-style"
+                name="animationStyle"
+                onChange={updateField}
+                value={form.animationStyle}
+              >
+                <option value="fade">{t('Fade')}</option>
+                <option value="slide">{t('Slide')}</option>
+                <option value="scale">{t('Scale')}</option>
+              </select>
+            </div>
             <div className="col-12 d-flex flex-wrap gap-2">
               <button className="btn btn-primary" disabled={saving} type="submit">{t(saving ? 'Saving…' : 'Save appearance')}</button>
               <button className="btn btn-outline-secondary" onClick={() => { setForm(getAppearanceForm(DEFAULT_APPEARANCE)); setSuccess('') }} type="button">{t('Use defaults')}</button>
@@ -182,7 +199,20 @@ function AppearanceSettings({ appearance, appearanceError, updateAppearance }) {
           <div className="appearance-preview-card">
             <h3 className="h5 mb-1">{t('A consistent look across the platform')}</h3>
             <p className="mb-3">{t('The primary color updates links, buttons, and highlights.')}</p>
-            <button className="btn btn-primary btn-sm" type="button">Example action</button>
+            <button
+              className="btn btn-primary btn-sm site-animation-preview"
+              data-animation-style={form.animationStyle}
+              data-site-motion={form.animationsEnabled ? 'on' : 'off'}
+              style={{
+                '--site-animation-color': form.animationColor,
+                '--site-animation-color-rgb': form.animationColor.match(/[0-9a-f]{2}/gi)
+                  .map((part) => Number.parseInt(part, 16))
+                  .join(', '),
+              }}
+              type="button"
+            >
+              Example action
+            </button>
             <img
               alt={t('Brightness preview')}
               className="appearance-preview-image"
@@ -654,6 +684,127 @@ function ChatAvailabilitySettings() {
   )
 }
 
+function PaymentSettings() {
+  const { t } = useLanguage()
+  const [settings, setSettings] = useState({ paymentsEnabled: false, subscriptionPriceETB: '10' })
+  const [telebirrConfigured, setTelebirrConfigured] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let active = true
+    adminService.getPaymentSettings()
+      .then((response) => {
+        if (!active) return
+        const paymentSettings = response.data?.settings
+        if (paymentSettings) {
+          setSettings({
+            paymentsEnabled: paymentSettings.paymentsEnabled === true,
+            subscriptionPriceETB: String(paymentSettings.subscriptionPriceETB ?? 10),
+          })
+        }
+        setTelebirrConfigured(response.data?.providers?.telebirrConfigured === true)
+        setSettingsLoaded(true)
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setError(requestError.response?.status === 401
+          ? t('Your admin session has expired. Sign in again to change payment settings.')
+          : requestError.response?.data?.message || requestError.message || t('Unable to load payment settings.'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => { active = false }
+  }, [t])
+
+  async function save(event) {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const response = await adminService.updatePaymentSettings({
+        paymentsEnabled: settings.paymentsEnabled,
+        subscriptionPriceETB: Number(settings.subscriptionPriceETB),
+      })
+      const paymentSettings = response.data?.settings
+      if (paymentSettings) {
+        setSettings({
+          paymentsEnabled: paymentSettings.paymentsEnabled === true,
+          subscriptionPriceETB: String(paymentSettings.subscriptionPriceETB ?? 10),
+        })
+      }
+      setTelebirrConfigured(response.data?.providers?.telebirrConfigured === true)
+      setNotice(t('Payment settings saved.'))
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || requestError.message || t('Unable to save payment settings.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <section className="card mb-4" aria-labelledby="payment-settings-heading">
+      <div className="card-body">
+        <h2 className="h5 mb-1" id="payment-settings-heading">{t('Payment settings')}</h2>
+        <p className="text-secondary">{t('Control material-subscription payments and set the subscription price.')}</p>
+        {error && <div className="alert alert-danger" role="alert">{error}</div>}
+        {notice && <div className="alert alert-success" role="status">{notice}</div>}
+        {settingsLoaded && !telebirrConfigured && (
+          <div className="alert alert-warning" role="status">
+            {t('Telebirr is not configured. Add the merchant credentials and public callback URL on the server before enabling payments.')}
+          </div>
+        )}
+        <form className="vstack gap-3" onSubmit={save}>
+          <div className="form-check form-switch">
+            <input
+              checked={settings.paymentsEnabled}
+              className="form-check-input"
+              disabled={loading || saving || !settingsLoaded || (!telebirrConfigured && !settings.paymentsEnabled)}
+              id="payments-enabled"
+              onChange={(event) => {
+                setSettings((current) => ({ ...current, paymentsEnabled: event.target.checked }))
+                setNotice('')
+              }}
+              type="checkbox"
+            />
+            <label className="form-check-label fw-semibold" htmlFor="payments-enabled">
+              {t(settings.paymentsEnabled ? 'Payments are enabled' : 'Payments are disabled')}
+            </label>
+          </div>
+          <div className="col-12 col-md-6 col-lg-4">
+            <label className="form-label fw-semibold" htmlFor="subscription-price-etb">{t('Subscription price (ETB)')}</label>
+            <input
+              className="form-control"
+              disabled={loading || saving || !settingsLoaded}
+              id="subscription-price-etb"
+              max="1000000"
+              min="0.01"
+              onChange={(event) => {
+                setSettings((current) => ({ ...current, subscriptionPriceETB: event.target.value }))
+                setNotice('')
+              }}
+              required
+              step="0.01"
+              type="number"
+              value={settings.subscriptionPriceETB}
+            />
+          </div>
+          <div>
+            <button className="btn btn-primary" disabled={loading || saving || !settingsLoaded} type="submit">
+              {t(saving ? 'Saving…' : loading ? 'Loading payment settings…' : settingsLoaded ? 'Save payment settings' : 'Payment settings unavailable')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+  )
+}
+
 function SystemSettings() {
   const { t } = useLanguage()
   const {
@@ -699,6 +850,7 @@ function SystemSettings() {
           updateMaintenance={updateMaintenance}
         />
       )}
+      <PaymentSettings />
       <ChatAvailabilitySettings />
       <AccountSecuritySettings />
     </section>

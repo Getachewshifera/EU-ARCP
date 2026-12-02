@@ -26,8 +26,6 @@ const fields = [
   ['phone', 'Phone number', 'tel'],
 ]
 
-const academicYearOptions = ['Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Year 6', 'Year 7', 'Year 8', 'Graduate', 'PhD']
-
 function recordId(value) {
   if (value && typeof value === 'object') return value._id || value.id || ''
   return typeof value === 'string' ? value : ''
@@ -64,6 +62,7 @@ export default function Profile() {
   const [colleges, setColleges] = useState([])
   const [departments, setDepartments] = useState([])
   const [programs, setPrograms] = useState([])
+  const [academicYears, setAcademicYears] = useState([])
   const [editing, setEditing] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -82,10 +81,11 @@ export default function Profile() {
       const result = profileFrom(profileResponse)
       const initialForm = profileForm(result)
       const universityItems = responseItems(universitiesResponse)
-      const [collegeItems, departmentItems, programItems] = await Promise.all([
+      const [collegeItems, departmentItems, programItems, academicYearItems] = await Promise.all([
         initialForm.universityId ? studentService.listColleges(initialForm.universityId).then(responseItems) : [],
         initialForm.collegeId ? studentService.listDepartments(initialForm.collegeId).then(responseItems) : [],
         initialForm.departmentId ? studentService.listPrograms(initialForm.departmentId).then(responseItems) : [],
+        initialForm.programId ? studentService.listAcademicYears(initialForm.programId).then(responseItems) : [],
       ])
       setProfile(result)
       setForm(initialForm)
@@ -93,6 +93,7 @@ export default function Profile() {
       setColleges(collegeItems)
       setDepartments(departmentItems)
       setPrograms(programItems)
+      setAcademicYears(academicYearItems)
       setPhotoPreview(getAvatarUrl(result.profilePhoto))
       setError('')
     } catch (requestError) {
@@ -206,20 +207,27 @@ export default function Profile() {
     setError('')
     try {
       if (name === 'universityId') {
-        setForm((current) => ({ ...current, universityId: value, collegeId: '', departmentId: '', programId: '' }))
+        setForm((current) => ({ ...current, universityId: value, collegeId: '', departmentId: '', programId: '', academicYear: '' }))
         setColleges([])
         setDepartments([])
         setPrograms([])
+        setAcademicYears([])
         if (value) setColleges(responseItems(await studentService.listColleges(value)))
       } else if (name === 'collegeId') {
-        setForm((current) => ({ ...current, collegeId: value, departmentId: '', programId: '' }))
+        setForm((current) => ({ ...current, collegeId: value, departmentId: '', programId: '', academicYear: '' }))
         setDepartments([])
         setPrograms([])
+        setAcademicYears([])
         if (value) setDepartments(responseItems(await studentService.listDepartments(value)))
       } else if (name === 'departmentId') {
-        setForm((current) => ({ ...current, departmentId: value, programId: '' }))
+        setForm((current) => ({ ...current, departmentId: value, programId: '', academicYear: '' }))
         setPrograms([])
+        setAcademicYears([])
         if (value) setPrograms(responseItems(await studentService.listPrograms(value)))
+      } else if (name === 'programId') {
+        setForm((current) => ({ ...current, programId: value, academicYear: '' }))
+        setAcademicYears([])
+        if (value) setAcademicYears(responseItems(await studentService.listAcademicYears(value)))
       } else {
         setForm((current) => ({ ...current, [name]: value }))
       }
@@ -314,11 +322,11 @@ export default function Profile() {
                 </div>
                 <div className="col-12 col-md-6">
                   <label className="form-label" htmlFor="profile-academicYear">{t('Academic year')} *</label>
-                  <select id="profile-academicYear" className="form-select" required disabled={!editing || saving}
+                  <select id="profile-academicYear" className="form-select" required disabled={!editing || saving || !form.programId}
                     value={form.academicYear ?? ''} onChange={(event) => setForm({ ...form, academicYear: event.target.value })}>
                     <option value="">{t('Select academic year')}</option>
-                    {academicYearOptions.map((year) => <option key={year} value={year}>{year}</option>)}
-                    {form.academicYear && !academicYearOptions.includes(form.academicYear)
+                    {academicYears.map((year) => <option key={year._id} value={year.name}>{year.name}</option>)}
+                    {form.academicYear && !academicYears.some((year) => year.name === form.academicYear)
                       && <option value={form.academicYear}>{form.academicYear}</option>}
                   </select>
                 </div>

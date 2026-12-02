@@ -20,6 +20,15 @@ const config = {
   SUPABASE_SERVICE_ROLE_KEY: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
   SUPABASE_BUCKET: (process.env.SUPABASE_BUCKET || '').trim(),
   PUBLIC_API_URL: (process.env.PUBLIC_API_URL || `http://localhost:${Number(process.env.PORT) || 5000}`).replace(/\/+$/, ''),
+  TELEBIRR_APP_KEY: (process.env.TELEBIRR_APP_KEY || '').trim(),
+  TELEBIRR_APP_SECRET: (process.env.TELEBIRR_APP_SECRET || '').trim(),
+  TELEBIRR_APP_ID: (process.env.TELEBIRR_APP_ID || '').trim(),
+  TELEBIRR_MERCHANT_CODE: (process.env.TELEBIRR_MERCHANT_CODE || '').trim(),
+  TELEBIRR_PRIVATE_KEY_PEM: process.env.TELEBIRR_PRIVATE_KEY_PEM || '',
+  TELEBIRR_PROVIDER_PUBLIC_KEY_PEM: process.env.TELEBIRR_PROVIDER_PUBLIC_KEY_PEM || '',
+  TELEBIRR_BASE_URL: (process.env.TELEBIRR_BASE_URL || '').trim(),
+  TELEBIRR_CHECKOUT_BASE_URL: (process.env.TELEBIRR_CHECKOUT_BASE_URL || '').trim(),
+  TELEBIRR_NOTIFY_URL: (process.env.TELEBIRR_NOTIFY_URL || '').trim(),
   NODE_ENV: process.env.NODE_ENV || 'development',
 };
 

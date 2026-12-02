@@ -24,6 +24,7 @@ const categoryRoutes = require('./routes/categoryRoutes');
 const settingRoutes = require('./routes/settingRoutes');
 const siteRoutes = require('./routes/siteRoutes');
 const postRoutes = require('./routes/postRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const { attachSocketServer } = require('./sockets/socket');
 const maintenanceMiddleware = require('./middleware/maintenanceMiddleware');
@@ -61,6 +62,7 @@ app.use('/api', maintenanceMiddleware);
 app.use('/api/auth', authRoutes);
 app.use('/api/site', siteRoutes);
 app.use('/api/posts', postRoutes);
+app.use('/api/payments', paymentRoutes);
 
 app.use('/api/users', userRoutes);
 app.use('/api/admin', adminRoutes);

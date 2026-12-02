@@ -4,6 +4,11 @@ const University = require('../models/University');
 const College = require('../models/College');
 const Department = require('../models/Department');
 const Program = require('../models/Program');
+const AcademicYear = require('../models/AcademicYear');
+const Course = require('../models/Course');
+const User = require('../models/User');
+const Material = require('../models/Material');
+const RegistrationRequest = require('../models/RegistrationRequest');
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -48,6 +53,36 @@ async function validateAndNormalizeReferences(Model, values, current = null) {
       || !await Department.exists({ _id: departmentId })) {
       return 'Select an existing department.';
     }
+  }
+
+  if (Model.modelName === 'AcademicYear'
+    && ['university', 'college', 'department', 'program'].some((field) => field in values)) {
+    const departmentId = getReferenceId(values.department ?? current?.department);
+    if (!mongoose.isValidObjectId(departmentId)) return 'Select an existing department.';
+    const department = await Department.findById(departmentId).select('college').lean();
+    if (!department) return 'The selected department was not found.';
+
+    const collegeId = getReferenceId(values.college ?? current?.college);
+    if (!mongoose.isValidObjectId(collegeId) || String(collegeId) !== String(department.college)) {
+      return 'Select a college containing the selected department.';
+    }
+    const college = await College.findById(collegeId).select('university').lean();
+    if (!college) return 'The selected college was not found.';
+
+    const universityId = getReferenceId(values.university ?? current?.university);
+    if (!mongoose.isValidObjectId(universityId) || String(universityId) !== String(college.university)) {
+      return 'Select a university containing the selected college.';
+    }
+    const programId = getReferenceId(values.program ?? current?.program);
+    if (!mongoose.isValidObjectId(programId)) return 'Select an existing program.';
+    const program = await Program.findById(programId).select('department').lean();
+    if (!program) return 'The selected program was not found.';
+    if (String(program.department) !== String(departmentId)) {
+      return 'Select a program belonging to the selected department.';
+    }
+    values.college = department.college;
+    values.university = college.university;
+    values.program = program._id;
   }
 
   if (Model.modelName === 'Course' && ('department' in values || 'program' in values)) {
@@ -169,6 +204,41 @@ function createResourceController(Model) {
         return response.status(400).json({ message: 'Record id is invalid.' });
       }
       try {
+        const dependents = {
+          University: [
+            [College, 'university', 'colleges'],
+            [User, 'university', 'users'],
+            [Material, 'university', 'materials'],
+            [RegistrationRequest, 'university', 'registration requests'],
+          ],
+          College: [
+            [Department, 'college', 'departments'],
+            [User, 'college', 'users'],
+            [RegistrationRequest, 'college', 'registration requests'],
+          ],
+          Department: [
+            [Program, 'department', 'programs'],
+            [Course, 'department', 'courses'],
+            [AcademicYear, 'department', 'academic years'],
+            [User, 'department', 'users'],
+            [Material, 'department', 'materials'],
+            [RegistrationRequest, 'department', 'registration requests'],
+          ],
+          Program: [
+            [Course, 'program', 'courses'],
+            [AcademicYear, 'program', 'academic years'],
+            [User, 'program', 'users'],
+            [RegistrationRequest, 'program', 'registration requests'],
+          ],
+        }[Model.modelName] || [];
+        for (const [DependentModel, field, label] of dependents) {
+          if (await DependentModel.exists({ [field]: request.params.id })) {
+            return response.status(409).json({
+              message: `This record cannot be deleted while ${label} reference it. Remove those records first.`,
+            });
+          }
+        }
+
         const item = await Model.findByIdAndDelete(request.params.id);
         if (!item) return response.status(404).json({ message: 'Record was not found.' });
         return response.json({ message: 'Record deleted.' });
@@ -180,3 +250,4 @@ function createResourceController(Model) {
 }
 
 module.exports = createResourceController;
+module.exports.validateAndNormalizeReferences = validateAndNormalizeReferences;

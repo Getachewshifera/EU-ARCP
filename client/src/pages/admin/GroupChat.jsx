@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import GroupChat from '../../components/chat/GroupChat.jsx'
 import chatService from '../../services/chatService.js'
-import studentService from '../../services/studentService.js'
+import studentService, { getAvatarUrl } from '../../services/studentService.js'
 import useLanguage from '../../hooks/useLanguage.js'
 
 function AdminGroupChat() {
@@ -12,6 +12,7 @@ function AdminGroupChat() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [memberEmail, setMemberEmail] = useState('')
+  const [memberSearch, setMemberSearch] = useState('')
   const [imageFile, setImageFile] = useState(null)
   const [saving, setSaving] = useState(false)
 
@@ -91,6 +92,11 @@ function AdminGroupChat() {
   }
 
   const members = group?.members || []
+  const normalizedMemberSearch = memberSearch.trim().toLowerCase()
+  const filteredMembers = members.filter((member) => {
+    const name = member.name || [member.firstName, member.middleName, member.lastName].filter(Boolean).join(' ') || member.username || ''
+    return `${name} ${member.email || ''}`.toLowerCase().includes(normalizedMemberSearch)
+  })
   const admins = group?.admins || []
   const ownerId = String(group?.owner?._id || group?.owner || '')
 
@@ -111,21 +117,40 @@ function AdminGroupChat() {
             <h2 className="h5" id="group-members-heading">{t('Group members')} · {group.name || group.title}</h2>
             <p className="text-secondary">{t('Manage membership, group admins, and the group profile image.')}</p>
             {group.imageUrl && <img alt="" className="rounded-circle mb-3" height="72" src={group.imageUrl} style={{ objectFit: 'cover' }} width="72" />}
+            <label className="visually-hidden" htmlFor="admin-group-member-search">{t('Search members')}</label>
+            <input
+              className="form-control mb-3"
+              id="admin-group-member-search"
+              onChange={(event) => setMemberSearch(event.target.value)}
+              placeholder={t('Search members')}
+              type="search"
+              value={memberSearch}
+            />
             <ul className="list-group mb-3">
-              {members.map((member, index) => {
+              {filteredMembers.map((member, index) => {
                 const memberId = String(member._id || member.id)
+                const memberName = member.name || [member.firstName, member.middleName, member.lastName].filter(Boolean).join(' ') || member.username || member.email || t('Group member')
                 const isOwner = memberId === ownerId
                 const isAdmin = admins.some((admin) => String(admin._id || admin.id || admin) === memberId)
                 return (
-                  <li className="list-group-item d-flex justify-content-between align-items-center gap-2" key={memberId || index}>
-                    <span>{member.name || member.email || t('Group member')} {(isOwner || isAdmin) && <span className="badge text-bg-secondary ms-2">{t(isOwner ? 'Owner' : 'Admin')}</span>}</span>
-                    {!isOwner && <span className="d-flex flex-wrap gap-2">
+                  <li className="list-group-item d-flex justify-content-between align-items-center gap-3" key={memberId || index}>
+                    <span className="d-flex align-items-center gap-3 min-w-0">
+                      {member.profilePhoto
+                        ? <img alt="" className="rounded-circle flex-shrink-0" height="44" src={getAvatarUrl(member.profilePhoto)} style={{ objectFit: 'cover' }} width="44" />
+                        : <span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0" style={{ width: 44, height: 44 }}>{memberName.trim().slice(0, 1).toUpperCase()}</span>}
+                      <span className="text-truncate">
+                        <span className="d-block fw-semibold">{memberName}</span>
+                        {(isOwner || isAdmin) && <span className="badge text-bg-secondary mt-1">{t(isOwner ? 'Owner' : 'Admin')}</span>}
+                      </span>
+                    </span>
+                    {!isOwner && <span className="d-flex flex-wrap gap-2 flex-shrink-0">
                       <button className="btn btn-sm btn-outline-secondary" disabled={saving} onClick={() => void toggleAdmin(memberId, !isAdmin)} type="button">{t(isAdmin ? 'Remove admin' : 'Make admin')}</button>
                       <button className="btn btn-sm btn-outline-danger" disabled={saving} onClick={() => void removeMember(memberId)} type="button">{t('Remove')}</button>
                     </span>}
                   </li>
                 )
               })}
+              {filteredMembers.length === 0 && <li className="list-group-item text-secondary">{t(normalizedMemberSearch ? 'No members match your search.' : 'No group members.')}</li>}
             </ul>
             <form className="mb-3" onSubmit={addMember}>
               <label className="form-label" htmlFor="admin-group-member-email">{t('Add member by email')}</label>

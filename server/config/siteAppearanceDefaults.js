@@ -10,6 +10,8 @@ const DEFAULT_APPEARANCE = {
   imageBrightness: 100,
   animationsEnabled: true,
   transitionDuration: 180,
+  animationStyle: 'slide',
+  animationColor: '#2563eb',
   brandName: 'EU-ARCP',
   pageTitle: 'EUARCP · Ethiopian University Academic Resource & Communication Platform',
   pageDescription: 'Centralized digital platform connecting Ethiopian university students and lecturers through academic resource sharing and communication.',
