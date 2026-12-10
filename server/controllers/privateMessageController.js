@@ -159,7 +159,7 @@ async function startConversation(request, response, next) {
           $setOnInsert: { conversationId: id, participants: participantIds, createdBy: request.user._id },
           $pull: { hiddenFor: request.user._id },
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
       ).populate('participants', USER_SUMMARY);
     } catch (error) {
       if (error.code !== 11000) throw error;
@@ -221,7 +221,7 @@ async function ensureParticipant(request, response) {
           createdBy: request.user._id,
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     );
   }
 
@@ -485,7 +485,7 @@ async function updateConversationBlock(request, response, next) {
     const conversation = await Conversation.findOneAndUpdate(
       { conversationId: request.params.conversationId },
       update,
-      { new: true },
+      { returnDocument: 'after' },
     );
     const blockedByMe = (conversation.blockedBy || [])
       .some((userId) => String(userId) === String(request.user._id));

@@ -1,5 +1,7 @@
 // Purpose: Creates and verifies Telebirr H5 web checkout orders.
 const crypto = require('node:crypto');
+const { isIP } = require('node:net');
+const { createLogger } = require('../utils/logger');
 const {
   TELEBIRR_APP_KEY,
   TELEBIRR_APP_SECRET,
@@ -9,12 +11,24 @@ const {
   TELEBIRR_PROVIDER_PUBLIC_KEY_PEM,
   TELEBIRR_BASE_URL,
   TELEBIRR_CHECKOUT_BASE_URL,
+  TELEBIRR_ENVIRONMENT,
   TELEBIRR_NOTIFY_URL,
 } = require('../config/environment');
 
-const DEFAULT_API_BASE_URL = 'https://developerportal.ethiotelebirr.et:38443/apiaccess/payment/gateway';
-const DEFAULT_CHECKOUT_BASE_URL = 'https://developerportal.ethiotelebirr.et:38443/payment/web/paygate?';
-const TELEBIRR_HOSTS = new Set(['developerportal.ethiotelebirr.et', 'superapp.ethiomobilemoney.et']);
+const logger = createLogger('telebirr');
+const API_BASE_URLS = {
+  sandbox: 'https://developerportal.ethiotelebirr.et:38443/apiaccess/payment/gateway',
+  production: 'https://superapp.ethiomobilemoney.et:38443/apiaccess/payment/gateway',
+};
+const CHECKOUT_BASE_URLS = {
+  sandbox: 'https://developerportal.ethiotelebirr.et:38443/payment/web/paygate?',
+  production: '',
+};
+const TELEBIRR_HOSTS = {
+  sandbox: 'developerportal.ethiotelebirr.et',
+  production: 'superapp.ethiomobilemoney.et',
+};
+const CALLBACK_PATH = '/api/payments/telebirr/notify';
 const SIGNATURE_TYPE = 'SHA256WithRSA';
 const SIGNATURE_OPTIONS = {
   padding: crypto.constants.RSA_PKCS1_PSS_PADDING,
@@ -24,39 +38,128 @@ const TOKEN_TTL_MS = 50 * 60 * 1000;
 
 let cachedToken = '';
 let cachedTokenExpiresAt = 0;
+let tokenRequest = null;
 
-function normalizedPem(value) {
-  return String(value || '').replace(/\\n/g, '\n').trim();
+function normalizedPem(value, keyType) {
+  const key = String(value || '').replace(/\\n/g, '\n').trim();
+  if (!key || key.includes('-----BEGIN')) return key;
+
+  const base64 = key.replace(/\s/g, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) return key;
+  const label = keyType === 'private' ? 'PRIVATE KEY' : 'PUBLIC KEY';
+  const lines = base64.match(/.{1,64}/g).join('\n');
+  return `-----BEGIN ${label}-----\n${lines}\n-----END ${label}-----`;
 }
 
-function isOfficialUrl(value, allowQuery = false) {
+function hasValidSigningKeys() {
   try {
-    const url = new URL(value);
-    return url.protocol === 'https:'
-      && TELEBIRR_HOSTS.has(url.hostname)
-      && (allowQuery || !url.search);
+    const privateKey = crypto.createPrivateKey(normalizedPem(TELEBIRR_PRIVATE_KEY_PEM, 'private'));
+    const providerPublicKey = crypto.createPublicKey(normalizedPem(TELEBIRR_PROVIDER_PUBLIC_KEY_PEM, 'public'));
+    return privateKey.asymmetricKeyType === 'rsa'
+      && providerPublicKey.asymmetricKeyType === 'rsa';
   } catch {
     return false;
   }
 }
 
-function isConfigured() {
+function areMerchantCredentialsConfigured() {
   return Boolean(
     TELEBIRR_APP_KEY
       && TELEBIRR_APP_SECRET
       && TELEBIRR_APP_ID
       && TELEBIRR_MERCHANT_CODE
-      && normalizedPem(TELEBIRR_PRIVATE_KEY_PEM)
-      && normalizedPem(TELEBIRR_PROVIDER_PUBLIC_KEY_PEM)
-      && TELEBIRR_NOTIFY_URL
-      && isOfficialUrl(TELEBIRR_BASE_URL || DEFAULT_API_BASE_URL)
-      && isOfficialUrl(TELEBIRR_CHECKOUT_BASE_URL || DEFAULT_CHECKOUT_BASE_URL, true),
+      && hasValidSigningKeys(),
   );
 }
 
+function getEnvironment() {
+  return TELEBIRR_ENVIRONMENT || 'sandbox';
+}
+
+function getApiBaseUrl() {
+  return TELEBIRR_BASE_URL || API_BASE_URLS[getEnvironment()] || '';
+}
+
+function getCheckoutBaseUrl() {
+  return TELEBIRR_CHECKOUT_BASE_URL || CHECKOUT_BASE_URLS[getEnvironment()] || '';
+}
+
+function isOfficialUrl(value, routePath) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:'
+      && url.hostname === TELEBIRR_HOSTS[getEnvironment()]
+      && url.pathname.replace(/\/+$/, '') === routePath
+      && !url.username
+      && !url.password
+      && !url.search
+      && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+function isCallbackConfigured() {
+  try {
+    const url = new URL(TELEBIRR_NOTIFY_URL);
+    const hostname = url.hostname.toLowerCase();
+    const reservedHostname = hostname === 'example.com'
+      || hostname.endsWith('.example.com')
+      || hostname.endsWith('.example.net')
+      || hostname.endsWith('.example.org')
+      || hostname.endsWith('.local')
+      || hostname.endsWith('.internal');
+    return url.protocol === 'https:'
+      && url.pathname === CALLBACK_PATH
+      && !url.username
+      && !url.password
+      && !url.search
+      && !url.hash
+      && hostname.includes('.')
+      && isIP(hostname) === 0
+      && !reservedHostname
+      && !/\.(?:example|invalid|localhost|test)$/.test(hostname)
+      && hostname !== 'localhost';
+  } catch {
+    return false;
+  }
+}
+
+function getConfigurationIssues() {
+  const issues = [];
+  const environment = getEnvironment();
+  if (!Object.hasOwn(API_BASE_URLS, environment)) {
+    issues.push('TELEBIRR_ENVIRONMENT must be sandbox or production.');
+  }
+  if (!TELEBIRR_APP_KEY) issues.push('The Telebirr Fabric app key is missing.');
+  if (!TELEBIRR_APP_SECRET) issues.push('The Telebirr app secret is missing.');
+  if (!TELEBIRR_APP_ID) issues.push('The Telebirr merchant app ID is missing.');
+  if (!TELEBIRR_MERCHANT_CODE) issues.push('The Telebirr merchant short code is missing.');
+  if (!TELEBIRR_PRIVATE_KEY_PEM) issues.push('The merchant private key is missing.');
+  if (!TELEBIRR_PROVIDER_PUBLIC_KEY_PEM) issues.push('The Telebirr provider public key is missing.');
+  if (TELEBIRR_PRIVATE_KEY_PEM && TELEBIRR_PROVIDER_PUBLIC_KEY_PEM && !hasValidSigningKeys()) {
+    issues.push('The Telebirr signing keys must be valid RSA keys.');
+  }
+  if (!isCallbackConfigured()) {
+    issues.push(`The notification URL must be a public HTTPS URL ending in ${CALLBACK_PATH}.`);
+  }
+  if (!isOfficialUrl(getApiBaseUrl(), '/apiaccess/payment/gateway')) {
+    issues.push(`The Telebirr API URL is invalid for ${environment}.`);
+  }
+  if (!isOfficialUrl(getCheckoutBaseUrl(), '/payment/web/paygate')) {
+    issues.push(`The Telebirr checkout URL is invalid or missing for ${environment}.`);
+  }
+  return issues;
+}
+
+function isConfigured() {
+  return getConfigurationIssues().length === 0;
+}
+
 function getConfiguration() {
-  if (!isConfigured()) {
-    const error = new Error('Telebirr is not configured on the server. Add the merchant credentials and public callback URL before enabling payments.');
+  const issues = getConfigurationIssues();
+  if (issues.length) {
+    const error = new Error(`Telebirr is not configured: ${issues.join(' ')}`);
     error.status = 503;
     throw error;
   }
@@ -65,10 +168,10 @@ function getConfiguration() {
     appSecret: TELEBIRR_APP_SECRET,
     appId: TELEBIRR_APP_ID,
     merchantCode: TELEBIRR_MERCHANT_CODE,
-    privateKey: normalizedPem(TELEBIRR_PRIVATE_KEY_PEM),
-    providerPublicKey: normalizedPem(TELEBIRR_PROVIDER_PUBLIC_KEY_PEM),
-    apiBaseUrl: (TELEBIRR_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/+$/, ''),
-    checkoutBaseUrl: TELEBIRR_CHECKOUT_BASE_URL || DEFAULT_CHECKOUT_BASE_URL,
+    privateKey: normalizedPem(TELEBIRR_PRIVATE_KEY_PEM, 'private'),
+    providerPublicKey: normalizedPem(TELEBIRR_PROVIDER_PUBLIC_KEY_PEM, 'public'),
+    apiBaseUrl: getApiBaseUrl().replace(/\/+$/, ''),
+    checkoutBaseUrl: getCheckoutBaseUrl(),
     notifyUrl: TELEBIRR_NOTIFY_URL,
   };
 }
@@ -87,7 +190,7 @@ function flattenValues(value, parentKey = '', result = {}) {
 
 function canonicalize(payload) {
   return Object.entries(flattenValues(payload))
-    .sort(([left], [right]) => left.localeCompare(right))
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
     .join('&');
 }
@@ -126,7 +229,9 @@ async function postJson(url, body, headers = {}) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15000),
     });
-  } catch {
+  } catch (cause) {
+    const code = cause?.cause?.code || cause?.code || cause?.name || 'UNKNOWN';
+    logger.error('Provider connection failed.', { code });
     const error = new Error('Unable to connect to the Telebirr payment service.');
     error.status = 502;
     throw error;
@@ -149,19 +254,32 @@ async function postJson(url, body, headers = {}) {
 
 async function getFabricToken(configuration) {
   if (cachedToken && cachedTokenExpiresAt > Date.now()) return cachedToken;
-  const result = await postJson(
-    `${configuration.apiBaseUrl}/payment/v1/token`,
-    { appSecret: configuration.appSecret },
-    { 'X-APP-Key': configuration.appKey },
-  );
-  if (typeof result.token !== 'string' || !result.token.trim()) {
-    const error = new Error('Telebirr did not return an authentication token.');
-    error.status = 502;
-    throw error;
+  if (!tokenRequest) {
+    tokenRequest = (async () => {
+      const result = await postJson(
+        `${configuration.apiBaseUrl}/payment/v1/token`,
+        { appSecret: configuration.appSecret },
+        { 'X-APP-Key': configuration.appKey },
+      );
+      if (!result || typeof result !== 'object' || typeof result.token !== 'string' || !result.token.trim()) {
+        const error = new Error('Telebirr did not return an authentication token.');
+        error.status = 502;
+        throw error;
+      }
+      cachedToken = result.token.trim();
+      const expiresInSeconds = Number(result.expires_in);
+      const ttl = Number.isFinite(expiresInSeconds) && expiresInSeconds > 0
+        ? Math.max(0, expiresInSeconds - 60) * 1000
+        : TOKEN_TTL_MS;
+      cachedTokenExpiresAt = Date.now() + ttl;
+      return cachedToken;
+    })();
   }
-  cachedToken = result.token.trim();
-  cachedTokenExpiresAt = Date.now() + TOKEN_TTL_MS;
-  return cachedToken;
+  try {
+    return await tokenRequest;
+  } finally {
+    tokenRequest = null;
+  }
 }
 
 function assertProviderResponse(response, configuration) {
@@ -198,6 +316,11 @@ function createCheckoutUrl(prepayId, configuration) {
 }
 
 async function createOrder({ merchantOrderId, amountETB, title, redirectUrl }) {
+  if (!Number.isFinite(Number(amountETB)) || Number(amountETB) <= 0) {
+    const error = new Error('The Telebirr order amount must be greater than zero.');
+    error.status = 400;
+    throw error;
+  }
   const configuration = getConfiguration();
   const token = await getFabricToken(configuration);
   const timestamp = String(Math.floor(Date.now() / 1000));
@@ -208,7 +331,7 @@ async function createOrder({ merchantOrderId, amountETB, title, redirectUrl }) {
     version: '1.0',
     biz_content: {
       appid: configuration.appId,
-      business_type: 'TransferToOtherOrg',
+      business_type: 'BuyGoods',
       merch_code: configuration.merchantCode,
       merch_order_id: merchantOrderId,
       notify_url: configuration.notifyUrl,
@@ -216,7 +339,7 @@ async function createOrder({ merchantOrderId, amountETB, title, redirectUrl }) {
       timeout_express: '120m',
       title,
       total_amount: Number(amountETB).toFixed(2),
-      trade_type: 'WebCheckout',
+      trade_type: 'Checkout',
       trans_currency: 'ETB',
     },
   };
@@ -270,7 +393,10 @@ function verifyNotification(notification) {
 }
 
 module.exports = {
+  areMerchantCredentialsConfigured,
   createOrder,
+  getConfigurationIssues,
+  isCallbackConfigured,
   isConfigured,
   queryOrder,
   verifyNotification,

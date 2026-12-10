@@ -1,0 +1,37 @@
+.otp-code-fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.otp-code-fieldset legend {
+  float: none;
+  width: auto;
+  margin-bottom: 0.5rem;
+}
+
+.otp-code-inputs {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.45rem;
+  width: min(100%, 18rem);
+}
+
+.otp-code-input {
+  min-width: 0;
+  height: 3.25rem;
+  padding: 0.25rem;
+  border: 2px solid #3b82f6;
+  border-radius: 0.4rem;
+  font-family: var(--bs-font-monospace);
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 0 0 0.15rem rgba(59, 130, 246, 0.16);
+}
+
+.otp-code-input:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 0.2rem rgba(59, 130, 246, 0.3);
+}

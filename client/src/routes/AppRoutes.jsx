@@ -52,6 +52,7 @@ import StudentPrivateMessages from '../pages/student/PrivateMessages.jsx'
 import StudentProfile from '../pages/student/Profile.jsx'
 import StudentDashboard from '../pages/student/StudentDashboard.jsx'
 import StudentUploadMaterial from '../pages/student/UploadMaterial.jsx'
+import SubscriptionPage from '../pages/SubscriptionPage.jsx'
 import ProtectedRoute from './ProtectedRoute.jsx'
 import RoleRoute from './RoleRoute.jsx'
 import MaintenanceGate from './MaintenanceGate.jsx'
@@ -145,6 +146,7 @@ function AppRoutes() {
           <Route path="profile" element={<StudentProfile />} />
           <Route path="materials" element={<StudentMaterials />} />
           <Route path="materials/:id" element={<StudentMaterialDetails />} />
+          <Route path="subscription" element={<SubscriptionPage role="student" />} />
           <Route path="my-materials" element={<StudentMyMaterials />} />
           <Route path="upload" element={<StudentUploadMaterial />} />
           <Route path="groups" element={<StudentGroups />} />
@@ -159,6 +161,7 @@ function AppRoutes() {
           <Route path="profile" element={<LecturerProfile />} />
           <Route path="materials" element={<LecturerMaterials />} />
           <Route path="materials/:id" element={<LecturerMaterialDetails />} />
+          <Route path="subscription" element={<SubscriptionPage role="lecturer" />} />
           <Route path="my-materials" element={<LecturerMyMaterials />} />
           <Route path="upload" element={<LecturerUploadMaterial />} />
           <Route path="groups" element={<LecturerGroups />} />

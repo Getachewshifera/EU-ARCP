@@ -95,7 +95,7 @@ function AdminLayout() {
           <div className="admin-topbar-controls">
             <LanguageToggle />
             <ThemeToggle size="sm" />
-            <span className="badge text-bg-primary">{t('Admin')}</span>
+            <Link className="badge text-bg-primary text-decoration-none" to="/admin/profile">{t('Admin')}</Link>
           </div>
         </header>
         <div className="admin-content">

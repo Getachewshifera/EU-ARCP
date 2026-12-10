@@ -13,6 +13,7 @@ const roleNavigation = {
   student: [
     ['Overview', '/student', true],
     ['Browse materials', '/student/materials'],
+    ['Subscription', '/student/subscription'],
     ['My materials', '/student/my-materials'],
     ['Upload material', '/student/upload'],
     ['Study groups', '/student/groups'],
@@ -24,6 +25,7 @@ const roleNavigation = {
   lecturer: [
     ['Overview', '/lecturer', true],
     ['Browse materials', '/lecturer/materials'],
+    ['Subscription', '/lecturer/subscription'],
     ['My materials', '/lecturer/my-materials'],
     ['Upload material', '/lecturer/upload'],
     ['My groups', '/lecturer/groups'],
@@ -151,6 +153,9 @@ function DashboardLayout({ role }) {
           <div className="dashboard-header-controls">
             <LanguageToggle />
             <ThemeToggle size="sm" />
+            <Link className="badge text-bg-primary text-decoration-none" to={`/${role}/profile`}>
+              {t(role === 'lecturer' ? 'Lecturer' : 'Student')}
+            </Link>
           </div>
         </header>
         <div className="dashboard-content">

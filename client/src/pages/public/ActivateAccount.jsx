@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import AuthPage from '../../components/auth/AuthPage.jsx'
+import OTPForm from '../../components/auth/OTPForm.jsx'
 import authService from '../../services/authService.js'
 import PasswordInput from '../../components/common/PasswordInput.jsx'
 import { getPasswordPolicyError, PASSWORD_HINT, PASSWORD_PATTERN } from '../../utils/passwordPolicy.js'
@@ -34,7 +35,7 @@ function ActivateAccount() {
   const notice = registrationData.emailDeliveryFailed
     ? 'The activation-details email could not be sent. Your temporary credentials will be shown after email verification.'
     : 'Enter the verification code sent to your registered email to continue.'
-  const [otp, setOtp] = useState('')
+  const [otp, setOtp] = useState(Array(6).fill(''))
   const [emailVerified, setEmailVerified] = useState(false)
   const [verifyingEmail, setVerifyingEmail] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
@@ -78,7 +79,7 @@ function ActivateAccount() {
       setError(t('Activation details are missing. Please go back and try again.'))
       return
     }
-    if (!/^\d{6}$/.test(otp)) {
+    if (!/^\d{6}$/.test(otp.join(''))) {
       setError(t('A six-digit verification code is required.'))
       return
     }
@@ -87,7 +88,7 @@ function ActivateAccount() {
     try {
       const response = await authService.verifyOtp({
         email: form.email,
-        otp,
+        otp: otp.join(''),
         purpose: 'registration',
       })
       const payload = response.data?.data ?? response.data ?? {}
@@ -95,7 +96,7 @@ function ActivateAccount() {
         setError(t('The verification code is invalid or expired.'))
         return
       }
-      setOtp('')
+      setOtp(Array(6).fill(''))
       setEmailVerified(true)
     } catch (requestError) {
       setError(t(requestError.response?.data?.message || requestError.message || 'Unable to verify this code.'))
@@ -159,24 +160,17 @@ function ActivateAccount() {
       {!emailVerified ? (
         <form className="vstack gap-3" onSubmit={verifyEmail}>
           <div>
-            <label className="form-label" htmlFor="activation-verification-code">{t('Verification code')}</label>
             <p className="text-secondary">{t('Enter the six-digit code sent to')} <strong>{form.email}</strong>.</p>
-            <input
-              autoComplete="one-time-code"
+            <OTPForm
               autoFocus
-              className="form-control form-control-lg text-center fw-semibold font-monospace"
               disabled={verifyingEmail || expired || !form.email}
               id="activation-verification-code"
-              inputMode="numeric"
-              maxLength={6}
-              onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
-              pattern="[0-9]{6}"
-              required
-              style={{ letterSpacing: '0.65rem' }}
+              label={t('Verification code')}
+              onChange={setOtp}
               value={otp}
             />
           </div>
-          <button className="btn btn-primary btn-lg" disabled={verifyingEmail || expired || otp.length !== 6 || !form.email} type="submit">
+          <button className="btn btn-primary btn-lg" disabled={verifyingEmail || expired || otp.join('').length !== 6 || !form.email} type="submit">
             {t(verifyingEmail ? 'Verifying…' : expired ? 'Activation expired' : 'Verify email')}
           </button>
         </form>

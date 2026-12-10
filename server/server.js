@@ -4,6 +4,7 @@ const express = require('express');
 const http = require('http');
 
 const { PORT, CLIENT_ORIGIN, MONGODB_URI } = require('./config/environment');
+const telebirrService = require('./services/telebirrService');
 const { verifyStorageConnection } = require('./config/storage');
 const { connectDatabase } = require('./config/database');
 const mongoose = require('mongoose');
@@ -94,6 +95,10 @@ async function startServer() {
     await verifyStorageConnection();
     await connectDatabase(MONGODB_URI);
     await seedUniversities();
+    const telebirrIssues = telebirrService.getConfigurationIssues();
+    if (telebirrIssues.length) {
+      console.warn('Telebirr payments are unavailable:', telebirrIssues.join(' '));
+    }
     const httpServer = http.createServer(app);
     attachSocketServer(httpServer);
     httpServer.listen(PORT, () => {

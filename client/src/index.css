@@ -634,6 +634,7 @@ a {
 }
 
 .dashboard-header {
+  position: relative;
   display: flex;
   min-height: 4rem;
   align-items: center;
@@ -642,6 +643,19 @@ a {
   padding: 0.75rem 2rem;
   background: #fff;
   border-bottom: 1px solid #e9ecef;
+}
+
+.dashboard-header::after {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  content: '';
+  pointer-events: none;
+  background: linear-gradient(90deg, #ff3b30 0%, #ff8a00 20%, #d7ed27 45%, #70df36 65%, #00d9a6 82%, #00b9d8 100%);
+  box-shadow: 0 2px 9px rgba(0, 217, 166, 0.55);
 }
 
 .dashboard-content {
@@ -736,6 +750,7 @@ a {
 }
 
 .admin-topbar {
+  position: relative;
   display: flex;
   min-height: 4rem;
   align-items: center;
@@ -744,6 +759,19 @@ a {
   padding: 0.75rem 2rem;
   background: #fff;
   border-bottom: 1px solid #e9ecef;
+}
+
+.admin-topbar::after {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  content: '';
+  pointer-events: none;
+  background: linear-gradient(90deg, #ff3b30 0%, #ff8a00 20%, #d7ed27 45%, #70df36 65%, #00d9a6 82%, #00b9d8 100%);
+  box-shadow: 0 2px 9px rgba(0, 217, 166, 0.55);
 }
 
 .admin-content {
@@ -982,6 +1010,19 @@ a {
   -webkit-backdrop-filter: blur(12px);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
   transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.site-navbar::after {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  content: '';
+  pointer-events: none;
+  background: linear-gradient(90deg, #ff3b30 0%, #ff8a00 20%, #d7ed27 45%, #70df36 65%, #00d9a6 82%, #00b9d8 100%);
+  box-shadow: 0 2px 9px rgba(0, 217, 166, 0.55);
 }
 
 [data-bs-theme="dark"] .site-navbar {
@@ -1590,7 +1631,7 @@ a {
 @media (max-width: 767.98px) {
   .dashboard-header,
   .admin-topbar {
-    position: static;
+    position: relative;
   }
 
   .dashboard-content,
@@ -2087,7 +2128,7 @@ body {
   }
 
   .admin-topbar {
-    position: static;
+    position: relative;
     flex-wrap: wrap;
     padding: 0.75rem 1rem;
   }

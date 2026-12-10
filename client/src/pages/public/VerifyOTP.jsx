@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthPage from '../../components/auth/AuthPage.jsx'
+import OTPForm from '../../components/auth/OTPForm.jsx'
 import authService from '../../services/authService.js'
 import useLanguage from '../../hooks/useLanguage.js'
 
@@ -14,7 +15,7 @@ function VerifyOTP() {
   const purpose = searchParams.get('purpose') || 'registration'
   const isPasswordReset = purpose === 'password-reset'
   const identityMissing = isPasswordReset ? !username : !email
-  const [otp, setOtp] = useState('')
+  const [otp, setOtp] = useState(Array(6).fill(''))
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const navigate = useNavigate()
@@ -25,8 +26,8 @@ function VerifyOTP() {
     setError('')
     try {
       const response = await authService.verifyOtp(isPasswordReset
-        ? { username, otp, purpose }
-        : { email, otp, purpose })
+        ? { username, otp: otp.join(''), purpose }
+        : { email, otp: otp.join(''), purpose })
       const payload = response.data?.data ?? response.data ?? {}
       if (isPasswordReset) {
         const token = payload.resetToken ?? payload.token ?? ''
@@ -53,11 +54,8 @@ function VerifyOTP() {
         </div>
       )}
       <form className="vstack gap-3" onSubmit={submit}>
-        <div>
-          <label className="form-label" htmlFor="verification-code">{t('Verification code')}</label>
-          <input autoComplete="one-time-code" className="form-control form-control-lg text-center" id="verification-code" inputMode="numeric" maxLength="6" onChange={(event) => setOtp(event.target.value.trim())} pattern="[0-9]{6}" required value={otp} />
-        </div>
-        <button className="btn btn-primary" disabled={submitting || identityMissing} type="submit">
+        <OTPForm autoFocus id="verification-code" label={t('Verification code')} onChange={setOtp} value={otp} />
+        <button className="btn btn-primary" disabled={submitting || identityMissing || otp.join('').length !== 6} type="submit">
           {t(submitting ? 'Verifying…' : 'Verify code')}
         </button>
       </form>

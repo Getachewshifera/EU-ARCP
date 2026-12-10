@@ -48,7 +48,7 @@ async function registerPrivateChatSocket(io, socket) {
             conversation = await Conversation.findOneAndUpdate(
               { conversationId },
               { $setOnInsert: { conversationId, participants, createdBy: socket.data.user.id } },
-              { upsert: true, new: true, setDefaultsOnInsert: true },
+              { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
             ).select('conversationId');
           } catch (error) {
             if (error.code !== 11000) throw error;
@@ -116,7 +116,7 @@ async function registerPrivateChatSocket(io, socket) {
           deletedAt: null,
         },
         { $set: { deliveredAt } },
-        { new: true },
+        { returnDocument: 'after' },
       ).select('sender');
       if (message) {
         io.to(`user:${message.sender}`).emit('private:receipt', {

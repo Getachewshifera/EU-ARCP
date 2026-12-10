@@ -688,6 +688,10 @@ function PaymentSettings() {
   const { t } = useLanguage()
   const [settings, setSettings] = useState({ paymentsEnabled: false, subscriptionPriceETB: '10' })
   const [telebirrConfigured, setTelebirrConfigured] = useState(false)
+  const [telebirrCredentialsConfigured, setTelebirrCredentialsConfigured] = useState(false)
+  const [telebirrCallbackConfigured, setTelebirrCallbackConfigured] = useState(false)
+  const [telebirrEnvironment, setTelebirrEnvironment] = useState('sandbox')
+  const [telebirrConfigurationIssues, setTelebirrConfigurationIssues] = useState([])
   const [loading, setLoading] = useState(true)
   const [settingsLoaded, setSettingsLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -707,6 +711,10 @@ function PaymentSettings() {
           })
         }
         setTelebirrConfigured(response.data?.providers?.telebirrConfigured === true)
+        setTelebirrCredentialsConfigured(response.data?.providers?.telebirrCredentialsConfigured === true)
+        setTelebirrCallbackConfigured(response.data?.providers?.telebirrCallbackConfigured === true)
+        setTelebirrEnvironment(response.data?.providers?.telebirrEnvironment || 'sandbox')
+        setTelebirrConfigurationIssues(response.data?.providers?.telebirrConfigurationIssues || [])
         setSettingsLoaded(true)
       })
       .catch((requestError) => {
@@ -739,6 +747,10 @@ function PaymentSettings() {
         })
       }
       setTelebirrConfigured(response.data?.providers?.telebirrConfigured === true)
+      setTelebirrCredentialsConfigured(response.data?.providers?.telebirrCredentialsConfigured === true)
+      setTelebirrCallbackConfigured(response.data?.providers?.telebirrCallbackConfigured === true)
+      setTelebirrEnvironment(response.data?.providers?.telebirrEnvironment || 'sandbox')
+      setTelebirrConfigurationIssues(response.data?.providers?.telebirrConfigurationIssues || [])
       setNotice(t('Payment settings saved.'))
     } catch (requestError) {
       setError(requestError.response?.data?.message || requestError.message || t('Unable to save payment settings.'))
@@ -756,7 +768,26 @@ function PaymentSettings() {
         {notice && <div className="alert alert-success" role="status">{notice}</div>}
         {settingsLoaded && !telebirrConfigured && (
           <div className="alert alert-warning" role="status">
-            {t('Telebirr is not configured. Add the merchant credentials and public callback URL on the server before enabling payments.')}
+            <p className="mb-1">{t('Telebirr is not configured. Add the merchant credentials and public callback URL on the server before enabling payments.')}</p>
+            <p className="mb-1">
+              {t('Merchant credentials')}: {t(telebirrCredentialsConfigured ? 'Configured' : 'Missing or invalid')}
+              {' · '}
+              {t('Public HTTPS callback')}: {t(telebirrCallbackConfigured ? 'Configured' : 'Missing or invalid')}
+              {' · '}
+              {t('Environment')}: {t(telebirrEnvironment)}
+            </p>
+            {telebirrConfigurationIssues.length > 0 && (
+              <ul className="mb-0 ps-3">
+                {telebirrConfigurationIssues.map((issue) => <li key={issue}>{t(issue)}</li>)}
+              </ul>
+            )}
+          </div>
+        )}
+        {settingsLoaded && telebirrConfigured && (
+          <div className="small text-secondary mb-3">
+            {t('Telebirr credentials and public HTTPS callback are configured.')}
+            {' · '}
+            {t('Environment')}: {t(telebirrEnvironment)}
           </div>
         )}
         <form className="vstack gap-3" onSubmit={save}>
