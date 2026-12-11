@@ -101,7 +101,7 @@ async function startServer() {
     }
     const httpServer = http.createServer(app);
     attachSocketServer(httpServer);
-    httpServer.listen(PORT, () => {
+    httpServer.listen(PORT, '0.0.0.0', () => {
       console.log(`EU-ARCP API listening on port ${PORT}`);
     });
   } catch (error) {
