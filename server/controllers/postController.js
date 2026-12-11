@@ -181,7 +181,7 @@ async function image(request, response, next) {
     if (!post || !post.imageFile || post.status !== 'published') {
       return response.status(404).json({ message: 'Post image was not found.' });
     }
-    response.set('Cache-Control', 'public, max-age=300');
+    response.set('Cache-Control', 'public, max-age=0, must-revalidate');
     return await streamImage(post, response, next);
   } catch (error) {
     return next(error);

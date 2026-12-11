@@ -112,7 +112,7 @@ test('published post images are read from persistent storage and served by the A
     assert.equal(downloadedPath, post.imageFile);
     assert.equal(response.contentType, 'image/png');
     assert.deepEqual(response.body, image);
-    assert.equal(response.headers['Cache-Control'], 'public, max-age=300');
+    assert.equal(response.headers['Cache-Control'], 'public, max-age=0, must-revalidate');
   } finally {
     harness.restore();
   }
