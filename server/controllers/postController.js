@@ -13,7 +13,7 @@ const {
 const { validatePostInput } = require('../validators/postValidator');
 
 const uploadsDirectory = path.resolve(__dirname, '../uploads/posts');
-const LEGACY_POST_IMAGE_FILENAME = /^[a-f\d-]{36}\.(?:jpe?g|png|webp)$/i;
+const LEGACY_POST_IMAGE_FILENAME = /^[a-z\d][a-z\d._-]{0,127}\.(?:jpe?g|png|webp)$/i;
 
 function serializePost(post) {
   const item = typeof post.toObject === 'function' ? post.toObject() : post;

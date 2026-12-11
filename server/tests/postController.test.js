@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const Module = require('node:module');
+const path = require('node:path');
 const { test } = require('node:test');
 
 function query(value) {
@@ -113,6 +114,39 @@ test('published post images are read from persistent storage and served by the A
     assert.equal(response.contentType, 'image/png');
     assert.deepEqual(response.body, image);
     assert.equal(response.headers['Cache-Control'], 'public, max-age=0, must-revalidate');
+  } finally {
+    harness.restore();
+  }
+});
+
+test('published legacy image filenames are resolved safely inside the uploads directory', async () => {
+  const post = { imageFile: 'image.png', imageMimeType: 'image/png', status: 'published' };
+  let streamedPath = '';
+  const Post = { findById: () => query(post) };
+  const postImageService = {
+    isPostImagePath: () => false,
+    downloadPostImage: async () => { throw new Error('Persistent storage should not be used.'); },
+  };
+  const fs = {
+    createReadStream(filePath) {
+      streamedPath = filePath;
+      return {
+        on() { return this; },
+        pipe(response) { return response; },
+      };
+    },
+  };
+  const harness = loadPostController(new Map([
+    ['fs', fs],
+    ['mongoose', { isValidObjectId: () => true }],
+    ['../models/Post', Post],
+    ['../services/postImageService', postImageService],
+  ]));
+  const response = createResponse();
+  try {
+    await harness.controller.image({ params: { id: '507f1f77bcf86cd799439011' } }, response, (error) => { throw error; });
+    assert.equal(response.statusCode, 200);
+    assert.equal(streamedPath, path.resolve(__dirname, '../uploads/posts/image.png'));
   } finally {
     harness.restore();
   }
