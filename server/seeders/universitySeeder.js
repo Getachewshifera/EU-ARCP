@@ -1,6 +1,7 @@
 // Purpose: Creates initial Ethiopian academic data.
 const mongoose = require('mongoose');
 const { connectDatabase } = require('../config/database');
+const { MONGODB_URI } = require('../config/environment');
 const University = require('../models/University');
 const College = require('../models/College');
 const Department = require('../models/Department');
@@ -119,45 +120,149 @@ const academicStructure = {
   },
 };
 
-async function seedUniversities() {
-  await connectDatabase();
-  const uniqueNames = [...new Set(universities)];
-  for (const name of uniqueNames) {
-    const exists = await University.findOne({ name });
-    if (!exists) {
-      await University.create({ name, country: 'Ethiopia' });
+function getFailedWriteIndex(error) {
+  const writeErrors = Array.isArray(error.writeErrors)
+    ? error.writeErrors
+    : typeof error.result?.getWriteErrors === 'function'
+      ? error.result.getWriteErrors()
+      : [];
+  return writeErrors.find((writeError) => Number.isInteger(writeError.index))?.index;
+}
+
+async function seedUniversityStructure(university) {
+  const structure = academicStructure[university.name] || {};
+  const collegeNames = [...new Set(
+    Array.isArray(structure.colleges) && structure.colleges.length
+      ? structure.colleges
+      : defaultCollegeTemplates,
+  )];
+  const departmentNames = [...new Set(
+    (Array.isArray(structure.departments) && structure.departments.length
+      ? structure.departments
+      : defaultDepartmentTemplates).slice(0, 6),
+  )];
+
+  try {
+    await College.bulkWrite(collegeNames.map((name) => ({
+      updateOne: {
+        filter: { name, university: university._id },
+        update: {
+          $setOnInsert: {
+            name,
+            university: university._id,
+            description: `College in ${university.name}`,
+          },
+        },
+        upsert: true,
+      },
+    })), { ordered: true });
+
+    const colleges = await College.find({
+      university: university._id,
+      name: { $in: collegeNames },
+    }).select('_id name').lean();
+    const collegesByName = new Map(colleges.map((college) => [college.name, college]));
+    const missingColleges = collegeNames.filter((name) => !collegesByName.has(name));
+    if (missingColleges.length) {
+      throw new Error(`Unable to resolve seeded colleges: ${missingColleges.join(', ')}.`);
     }
+
+    const departmentOperations = colleges.flatMap((college) => departmentNames.map((name) => ({
+      updateOne: {
+        filter: { name, college: college._id },
+        update: {
+          $setOnInsert: {
+            name,
+            college: college._id,
+            university: university._id,
+          },
+        },
+        upsert: true,
+      },
+    })));
+    await Department.bulkWrite(departmentOperations, { ordered: true });
+
+    const departments = await Department.find({
+      college: { $in: colleges.map((college) => college._id) },
+      name: { $in: departmentNames },
+    }).select('_id name college').lean();
+    const seededDepartmentKeys = new Set(departments.map((department) => (
+      `${String(department.college)}:${department.name}`
+    )));
+    const missingDepartments = colleges.flatMap((college) => departmentNames
+      .filter((name) => !seededDepartmentKeys.has(`${String(college._id)}:${name}`)));
+    if (missingDepartments.length) {
+      throw new Error(`Unable to resolve seeded departments for ${university.name}.`);
+    }
+
+    await Program.bulkWrite(departments.map((department) => {
+      const name = `${department.name} Program`;
+      return {
+        updateOne: {
+          filter: { name, department: department._id },
+          update: {
+            $setOnInsert: {
+              name,
+              department: department._id,
+              degree: 'Bachelor',
+            },
+          },
+          upsert: true,
+        },
+      };
+    }), { ordered: true });
+  } catch (error) {
+    throw new Error(`Failed to seed academic structure for ${university.name}: ${error.message}`);
+  }
+}
+
+async function seedUniversities({ connectIfNeeded = true } = {}) {
+  if (connectIfNeeded && mongoose.connection.readyState !== 1) {
+    await connectDatabase(MONGODB_URI);
   }
 
-  for (const universityName of uniqueNames) {
-    const university = await University.findOne({ name: universityName });
-    if (!university) continue;
+  const uniqueNames = [...new Set(universities)];
+  try {
+    await University.bulkWrite(uniqueNames.map((name) => ({
+      updateOne: {
+        filter: { name },
+        update: { $setOnInsert: { name, country: 'Ethiopia' } },
+        upsert: true,
+      },
+    })), { ordered: true });
+  } catch (error) {
+    const failedName = uniqueNames[getFailedWriteIndex(error)];
+    const context = failedName ? `university "${failedName}"` : 'Ethiopian university records';
+    throw new Error(`Failed to seed ${context}: ${error.message}`);
+  }
 
-    const structure = academicStructure[universityName] || {};
-    const collegeNames = Array.isArray(structure?.colleges) && structure.colleges.length
-      ? structure.colleges
-      : defaultCollegeTemplates;
-    const departmentNames = Array.isArray(structure?.departments) && structure.departments.length
-      ? structure.departments
-      : defaultDepartmentTemplates;
+  let seededUniversities;
+  try {
+    seededUniversities = await University.find({ name: { $in: uniqueNames } })
+      .select('_id name')
+      .lean();
+  } catch (error) {
+    throw new Error(`Failed to load seeded Ethiopian universities: ${error.message}`);
+  }
+  const universitiesByName = new Map(seededUniversities.map((university) => [university.name, university]));
+  const missingUniversities = uniqueNames.filter((name) => !universitiesByName.has(name));
+  if (missingUniversities.length) {
+    throw new Error(`Unable to resolve seeded universities: ${missingUniversities.join(', ')}.`);
+  }
 
-    for (const collegeName of collegeNames) {
-      const college = await College.findOne({ name: collegeName, university: university._id });
-      if (!college) {
-        const createdCollege = await College.create({ name: collegeName, university: university._id, description: `College in ${universityName}` });
-
-        for (const departmentName of departmentNames.slice(0, Math.min(departmentNames.length, 6))) {
-          const department = await Department.findOne({ name: departmentName, college: createdCollege._id });
-          if (!department) {
-            const createdDepartment = await Department.create({ name: departmentName, college: createdCollege._id, university: university._id });
-            const programName = `${departmentName} Program`;
-            const program = await Program.findOne({ name: programName, department: createdDepartment._id });
-            if (!program) {
-              await Program.create({ name: programName, department: createdDepartment._id, degree: 'Bachelor' });
-            }
-          }
-        }
-      }
+  const failures = [];
+  const batchSize = 5;
+  for (let index = 0; index < uniqueNames.length; index += batchSize) {
+    const batch = uniqueNames.slice(index, index + batchSize);
+    const results = await Promise.allSettled(batch.map((name) => (
+      seedUniversityStructure(universitiesByName.get(name))
+    )));
+    failures.push(...results.filter((result) => result.status === 'rejected').map((result) => result.reason));
+    if (failures.length) {
+      throw new AggregateError(
+        failures,
+        `University seeding failed: ${failures.map((error) => error.message).join(' ')}`,
+      );
     }
   }
 

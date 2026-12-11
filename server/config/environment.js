@@ -11,13 +11,22 @@ if (fs.existsSync(envPath)) {
   dotenv.config();
 }
 
-const port = Number(process.env.PORT) || 5000;
-const publicApiUrl = (process.env.PUBLIC_API_URL || `http://localhost:${port}`).trim().replace(/\/+$/, '');
+const nodeEnv = process.env.NODE_ENV || 'development';
+const configuredPort = process.env.PORT;
+const port = configuredPort
+  ? Number(configuredPort)
+  : nodeEnv === 'production' ? null : 5000;
+if (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+  throw new Error('PORT must be an integer between 1 and 65535.');
+}
+const publicApiUrl = (process.env.PUBLIC_API_URL
+  || (nodeEnv === 'production' ? '' : `http://localhost:${port}`)).trim().replace(/\/+$/, '');
 const telebirrNotifyUrl = (process.env.TELEBIRR_NOTIFY_URL
   || `${publicApiUrl}/api/payments/telebirr/notify`).trim();
 const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 const clientOrigins = [...new Set([
   'http://localhost:5173',
+  'https://euarcp.vercel.app',
   ...clientOrigin.split(',').map((origin) => origin.trim()).filter(Boolean),
 ])];
 
@@ -41,7 +50,7 @@ const config = {
   TELEBIRR_CHECKOUT_BASE_URL: (process.env.TELEBIRR_CHECKOUT_BASE_URL || '').trim(),
   TELEBIRR_ENVIRONMENT: (process.env.TELEBIRR_ENVIRONMENT || 'sandbox').trim().toLowerCase(),
   TELEBIRR_NOTIFY_URL: telebirrNotifyUrl,
-  NODE_ENV: process.env.NODE_ENV || 'development',
+  NODE_ENV: nodeEnv,
 };
 
 module.exports = config;

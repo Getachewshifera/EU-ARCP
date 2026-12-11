@@ -42,7 +42,7 @@ async function removeUserFromRoom(userId, room) {
   if (io) await io.in(userRoom(userId)).socketsLeave(room);
 }
 
-function attachSocketServer(httpServer) {
+function attachSocketServer(httpServer, isReady = () => true) {
   io = new Server(httpServer, {
     cors: {
       origin(origin, callback) {
@@ -58,6 +58,7 @@ function attachSocketServer(httpServer) {
   });
 
   io.use(async (socket, next) => {
+    if (!isReady()) return next(new Error('The server is not ready yet.'));
     const token = socket.handshake.auth?.token;
     if (typeof token !== 'string' || !token) return next(new Error('Authentication is required.'));
     try {

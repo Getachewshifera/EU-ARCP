@@ -3,7 +3,14 @@ const cors = require('cors');
 const express = require('express');
 const http = require('http');
 
-const { PORT, CLIENT_ORIGINS, MONGODB_URI } = require('./config/environment');
+const {
+  PORT,
+  CLIENT_ORIGINS,
+  JWT_SECRET,
+  MONGODB_URI,
+  NODE_ENV,
+  PUBLIC_API_URL,
+} = require('./config/environment');
 const telebirrService = require('./services/telebirrService');
 const { verifyStorageConnection } = require('./config/storage');
 const { connectDatabase } = require('./config/database');
@@ -35,6 +42,17 @@ const errorMiddleware = require('./middleware/errorMiddleware');
 
 const app = express();
 app.disable('x-powered-by');
+const startupState = {
+  enforced: false,
+  ready: false,
+  storageReady: false,
+};
+
+function servicesReady() {
+  return startupState.ready
+    && startupState.storageReady
+    && mongoose.connection.readyState === 1;
+}
 
 app.use(cors({
   origin(origin, callback) {
@@ -49,6 +67,16 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+app.get('/api/health', (_request, response) => {
+  const ready = servicesReady();
+  return response.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable' });
+});
+app.use('/api', (_request, response, next) => {
+  if (startupState.enforced && !servicesReady()) {
+    return response.status(503).json({ status: 'unavailable' });
+  }
+  return next();
+});
 const path = require('path');
 const { avatarDirectory, uploadDirectory } = require('./middleware/uploadMiddleware');
 app.use('/avatars', express.static(avatarDirectory));
@@ -82,38 +110,72 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/settings', settingRoutes);
 app.use('/api', dashboardRoutes);
 
-app.get('/api/health', (_request, response) => {
-  const connected = mongoose.connection.readyState === 1;
-  return response.status(connected ? 200 : 503).json({ status: connected ? 'ok' : 'unavailable' });
-});
 app.use(notFoundMiddleware);
 app.use(errorMiddleware);
 
 async function startServer() {
+  let httpServer;
   try {
-    if ((process.env.JWT_SECRET || '').trim().length < 32) {
+    if (JWT_SECRET.trim().length < 32) {
       throw new Error('JWT_SECRET must contain at least 32 characters.');
     }
+    if (PORT === null) {
+      throw new Error('PORT must be assigned by the hosting platform in production.');
+    }
+    if (NODE_ENV === 'production' && !PUBLIC_API_URL) {
+      throw new Error('PUBLIC_API_URL is required in production.');
+    }
+
+    startupState.enforced = true;
+    startupState.ready = false;
+    startupState.storageReady = false;
+    httpServer = http.createServer(app);
+    attachSocketServer(httpServer, servicesReady);
+    await new Promise((resolve, reject) => {
+      const onError = (error) => {
+        httpServer.removeListener('listening', onListening);
+        reject(error);
+      };
+      const onListening = () => {
+        httpServer.removeListener('error', onError);
+        resolve();
+      };
+      httpServer.once('error', onError);
+      httpServer.once('listening', onListening);
+      httpServer.listen(PORT, '0.0.0.0');
+    });
+
+    const address = httpServer.address();
+    const actualPort = address && typeof address === 'object' ? address.port : PORT;
+    console.log(`EU-ARCP API listening on port ${actualPort}`);
+    console.log('Verifying private Supabase Storage bucket...');
     await verifyStorageConnection();
+    startupState.storageReady = true;
+    console.log('Connecting to MongoDB...');
     await connectDatabase(MONGODB_URI);
+    console.log('Seeding university academic structures...');
     await seedUniversities();
     const telebirrIssues = telebirrService.getConfigurationIssues();
     if (telebirrIssues.length) {
       console.warn('Telebirr payments are unavailable:', telebirrIssues.join(' '));
     }
-    const httpServer = http.createServer(app);
-    attachSocketServer(httpServer);
-    httpServer.listen(PORT, '0.0.0.0', () => {
-      console.log(`EU-ARCP API listening on port ${PORT}`);
-    });
+    startupState.ready = true;
+    console.log(`EU-ARCP API is ready on port ${actualPort}`);
+    return httpServer;
   } catch (error) {
-    console.error('Failed to start the server:', error.message);
-    process.exit(1);
+    startupState.ready = false;
+    if (httpServer?.listening) {
+      await new Promise((resolve) => httpServer.close(resolve));
+    }
+    throw error;
   }
 }
 
 if (require.main === module) {
-  startServer();
+  startServer().catch((error) => {
+    console.error('Failed to start the server:', error.message);
+    process.exit(1);
+  });
 }
 
 module.exports = app;
