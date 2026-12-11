@@ -3,6 +3,12 @@ html {
   scroll-padding-top: 5rem;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 body {
   min-width: 320px;
   min-height: 100vh;
@@ -1757,8 +1763,8 @@ body {
 .site-post-image {
   display: block;
   width: 100%;
-  max-height: 15rem;
-  object-fit: cover;
+  height: 15rem;
+  object-fit: contain;
   background: #e2e8f0;
 }
 
@@ -1787,8 +1793,9 @@ body {
   width: 5rem;
   height: 4rem;
   flex: 0 0 auto;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 0.65rem;
+  background: #e2e8f0;
 }
 
 .admin-image-loader {
@@ -2579,7 +2586,6 @@ html[data-site-motion="off"] *::before,
 html[data-site-motion="off"] *::after {
   animation-duration: 0ms !important;
   transition-duration: 0ms !important;
-  scroll-behavior: auto !important;
 }
 
 html[data-site-motion="on"][data-site-animation-style="fade"] .btn:not(:disabled):hover,

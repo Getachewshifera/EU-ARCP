@@ -4,9 +4,16 @@ const fsPromises = require('fs/promises');
 const path = require('path');
 const mongoose = require('mongoose');
 const Post = require('../models/Post');
+const {
+  downloadPostImage,
+  isPostImagePath,
+  removePostImage,
+  uploadPostImage,
+} = require('../services/postImageService');
 const { validatePostInput } = require('../validators/postValidator');
 
 const uploadsDirectory = path.resolve(__dirname, '../uploads/posts');
+const LEGACY_POST_IMAGE_FILENAME = /^[a-f\d-]{36}\.(?:jpe?g|png|webp)$/i;
 
 function serializePost(post) {
   const item = typeof post.toObject === 'function' ? post.toObject() : post;
@@ -16,7 +23,20 @@ function serializePost(post) {
   };
 }
 
-function streamImage(post, response, next) {
+async function streamImage(post, response, next) {
+  if (isPostImagePath(post.imageFile)) {
+    try {
+      const image = await downloadPostImage(post.imageFile);
+      response.type(post.imageMimeType);
+      return response.send(image);
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  if (!LEGACY_POST_IMAGE_FILENAME.test(post.imageFile)) {
+    return response.status(404).json({ message: 'Post image was not found.' });
+  }
   const imagePath = path.resolve(uploadsDirectory, path.basename(post.imageFile));
   response.type(post.imageMimeType);
   const stream = fs.createReadStream(imagePath);
@@ -30,6 +50,12 @@ function streamImage(post, response, next) {
 
 async function removeFile(filename) {
   if (!filename) return;
+  if (isPostImagePath(filename)) return removePostImage(filename);
+  if (!LEGACY_POST_IMAGE_FILENAME.test(filename)) {
+    const error = new Error('Stored post image path is invalid.');
+    error.status = 500;
+    throw error;
+  }
   const safeFilename = path.basename(filename);
   try {
     await fsPromises.unlink(path.resolve(uploadsDirectory, safeFilename));
@@ -65,31 +91,27 @@ async function listAdmin(_request, response, next) {
 
 async function create(request, response, next) {
   const result = validatePostInput(request.body, { creating: true });
-  if (result.error) {
-    try {
-      await removeFile(request.file?.filename);
-    } catch (error) {
-      return next(error);
-    }
-    return response.status(400).json({ message: result.error });
-  }
+  if (result.error) return response.status(400).json({ message: result.error });
 
   const status = result.value.status || 'published';
+  let uploadedImagePath = '';
   try {
+    const uploadedImage = request.file ? await uploadPostImage(request.file) : null;
+    uploadedImagePath = uploadedImage?.storagePath || '';
     const post = await Post.create({
       ...result.value,
       status,
       publishedAt: status === 'published' ? new Date() : null,
       author: request.user._id,
-      imageFile: request.file?.filename || '',
-      imageMimeType: request.file?.mimetype || '',
+      imageFile: uploadedImage?.storagePath || '',
+      imageMimeType: uploadedImage?.mimeType || '',
     });
     return response.status(201).json({ item: serializePost(post) });
   } catch (error) {
     try {
-      await removeFile(request.file?.filename);
+      await removeFile(uploadedImagePath);
     } catch (cleanupError) {
-      if (cleanupError.code !== 'ENOENT') console.error('Unable to remove failed post image upload:', cleanupError);
+      console.error('Unable to remove failed post image upload:', cleanupError.message);
     }
     return next(error);
   }
@@ -97,29 +119,15 @@ async function create(request, response, next) {
 
 async function update(request, response, next) {
   if (!mongoose.isValidObjectId(request.params.id)) {
-    try {
-      await removeFile(request.file?.filename);
-    } catch (error) {
-      return next(error);
-    }
     return response.status(400).json({ message: 'Post id is invalid.' });
   }
   const result = validatePostInput(request.body);
-  if (result.error) {
-    try {
-      await removeFile(request.file?.filename);
-    } catch (error) {
-      return next(error);
-    }
-    return response.status(400).json({ message: result.error });
-  }
+  if (result.error) return response.status(400).json({ message: result.error });
 
+  let uploadedImagePath = '';
   try {
     const post = await Post.findById(request.params.id);
-    if (!post) {
-      await removeFile(request.file?.filename);
-      return response.status(404).json({ message: 'Post was not found.' });
-    }
+    if (!post) return response.status(404).json({ message: 'Post was not found.' });
 
     const wasPublished = post.status === 'published';
     Object.assign(post, result.value);
@@ -128,8 +136,10 @@ async function update(request, response, next) {
 
     const oldImage = request.file ? post.imageFile : '';
     if (request.file) {
-      post.imageFile = request.file.filename;
-      post.imageMimeType = request.file.mimetype;
+      const uploadedImage = await uploadPostImage(request.file);
+      uploadedImagePath = uploadedImage.storagePath;
+      post.imageFile = uploadedImage.storagePath;
+      post.imageMimeType = uploadedImage.mimeType;
     }
     await post.save();
     try {
@@ -140,9 +150,9 @@ async function update(request, response, next) {
     return response.json({ item: serializePost(post) });
   } catch (error) {
     try {
-      await removeFile(request.file?.filename);
+      await removeFile(uploadedImagePath);
     } catch (cleanupError) {
-      if (cleanupError.code !== 'ENOENT') console.error('Unable to remove failed post image upload:', cleanupError);
+      console.error('Unable to remove failed post image upload:', cleanupError.message);
     }
     return next(error);
   }
@@ -172,7 +182,7 @@ async function image(request, response, next) {
       return response.status(404).json({ message: 'Post image was not found.' });
     }
     response.set('Cache-Control', 'public, max-age=300');
-    return streamImage(post, response, next);
+    return await streamImage(post, response, next);
   } catch (error) {
     return next(error);
   }
@@ -186,7 +196,7 @@ async function adminImage(request, response, next) {
     const post = await Post.findById(request.params.id).select('imageFile imageMimeType');
     if (!post || !post.imageFile) return response.status(404).json({ message: 'Post image was not found.' });
     response.set('Cache-Control', 'private, no-store');
-    return streamImage(post, response, next);
+    return await streamImage(post, response, next);
   } catch (error) {
     return next(error);
   }

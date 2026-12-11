@@ -110,14 +110,6 @@ const uploadGroupImage = multer({
   },
 });
 
-const postImageStorage = multer.diskStorage({
-  destination: (_request, _file, callback) => callback(null, postImageDirectory),
-  filename: (_request, file, callback) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    callback(null, `${crypto.randomUUID()}${extension}`);
-  },
-});
-
 const postImageTypes = new Map([
   ['.jpg', 'image/jpeg'],
   ['.jpeg', 'image/jpeg'],
@@ -148,7 +140,7 @@ const uploadChatBackground = multer({
 });
 
 const uploadPostImage = multer({
-  storage: postImageStorage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (_request, file, callback) => {
     const extension = path.extname(file.originalname).toLowerCase();

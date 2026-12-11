@@ -35,6 +35,7 @@ const SIGNATURE_OPTIONS = {
   saltLength: 32,
 };
 const TOKEN_TTL_MS = 50 * 60 * 1000;
+const TOKEN_REFRESH_SKEW_MS = 60 * 1000;
 
 let cachedToken = '';
 let cachedTokenExpiresAt = 0;
@@ -220,6 +221,86 @@ function createNonce() {
   return crypto.randomBytes(16).toString('hex');
 }
 
+function parseTelebirrDate(value) {
+  if (typeof value !== 'string' || !/^\d{14}$/.test(value)) return null;
+  const parts = [
+    Number(value.slice(0, 4)),
+    Number(value.slice(4, 6)) - 1,
+    Number(value.slice(6, 8)),
+    Number(value.slice(8, 10)),
+    Number(value.slice(10, 12)),
+    Number(value.slice(12, 14)),
+  ];
+  const timestamp = Date.UTC(...parts);
+  const parsed = new Date(timestamp);
+  if (parsed.getUTCFullYear() !== parts[0]
+    || parsed.getUTCMonth() !== parts[1]
+    || parsed.getUTCDate() !== parts[2]
+    || parsed.getUTCHours() !== parts[3]
+    || parsed.getUTCMinutes() !== parts[4]
+    || parsed.getUTCSeconds() !== parts[5]) {
+    return null;
+  }
+  return timestamp;
+}
+
+function getTokenTtlMs(result, requestDurationMs) {
+  const expiresInSeconds = Number(result.expires_in);
+  if (Number.isFinite(expiresInSeconds) && expiresInSeconds > 0) {
+    return Math.max(0, expiresInSeconds * 1000 - TOKEN_REFRESH_SKEW_MS - requestDurationMs);
+  }
+
+  const effectiveDate = parseTelebirrDate(result.effectiveDate);
+  const expirationDate = parseTelebirrDate(result.expirationDate);
+  if (effectiveDate !== null && expirationDate > effectiveDate) {
+    return Math.max(0, expirationDate - effectiveDate - TOKEN_REFRESH_SKEW_MS - requestDurationMs);
+  }
+  return Math.max(0, TOKEN_TTL_MS - requestDurationMs);
+}
+
+function safeProviderValue(value) {
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return /^[A-Za-z0-9._-]{1,64}$/.test(text) ? text : undefined;
+}
+
+function safeProviderMessage(value) {
+  if (typeof value !== 'string') return undefined;
+  const text = value
+    .replace(/-----BEGIN [^-]+-----[\s\S]*?-----END [^-]+-----/gi, '[redacted key]')
+    .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/\b(?:app[_ -]?secret|app[_ -]?key|token|authorization|private[_ -]?key|signature|sign)\b\s*[:=]\s*[^\s,;]+/gi, '[redacted]')
+    .replace(/\b[A-Za-z0-9_-]{32,}\b/g, '[redacted]')
+    .replace(/\b[A-Za-z0-9+/]{40,}={0,2}\b/g, '[redacted]')
+    .replace(/\+?\d[\d ()-]{8,}\d/g, '[redacted number]')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+  return text || undefined;
+}
+
+function providerDiagnosticFields(result) {
+  const details = {};
+  const providerErrorCode = safeProviderValue(result?.errorCode);
+  const providerCode = safeProviderValue(result?.code);
+  const code = safeProviderValue(result?.errorCode ?? result?.code);
+  const providerResult = safeProviderValue(result?.result);
+  if (providerErrorCode) details.providerErrorCode = providerErrorCode;
+  if (providerCode) details.providerCode = providerCode;
+  else if (code) details.providerCode = code;
+  if (providerResult) details.providerResult = providerResult;
+  for (const [field, logField] of [
+    ['errorMsg', 'providerErrorMsg'],
+    ['errorSolution', 'providerErrorSolution'],
+    ['msg', 'providerMsg'],
+    ['message', 'providerMessage'],
+  ]) {
+    const message = safeProviderMessage(result?.[field]);
+    if (message) details[logField] = message;
+  }
+  return details;
+}
+
 async function postJson(url, body, headers = {}, requestStage = 'request') {
   let response;
   try {
@@ -241,11 +322,20 @@ async function postJson(url, body, headers = {}, requestStage = 'request') {
   try {
     result = await response.json();
   } catch {
+    logger.error('Provider returned a non-JSON response.', {
+      httpStatus: response.status,
+      requestStage,
+    });
     const error = new Error('Telebirr returned an invalid response.');
     error.status = 502;
     throw error;
   }
   if (!response.ok) {
+    logger.error('Provider rejected the request.', {
+      httpStatus: response.status,
+      requestStage,
+      ...providerDiagnosticFields(result),
+    });
     const error = new Error('Telebirr could not process the payment request.');
     error.status = 502;
     throw error;
@@ -257,6 +347,7 @@ async function getFabricToken(configuration) {
   if (cachedToken && cachedTokenExpiresAt > Date.now()) return cachedToken;
   if (!tokenRequest) {
     tokenRequest = (async () => {
+      const requestStartedAt = Date.now();
       const result = await postJson(
         `${configuration.apiBaseUrl}/payment/v1/token`,
         { appSecret: configuration.appSecret },
@@ -264,16 +355,16 @@ async function getFabricToken(configuration) {
         'token',
       );
       if (!result || typeof result !== 'object' || typeof result.token !== 'string' || !result.token.trim()) {
+        logger.error('Provider returned an invalid token response.', {
+          requestStage: 'token',
+          ...providerDiagnosticFields(result),
+        });
         const error = new Error('Telebirr did not return an authentication token.');
         error.status = 502;
         throw error;
       }
       cachedToken = result.token.trim();
-      const expiresInSeconds = Number(result.expires_in);
-      const ttl = Number.isFinite(expiresInSeconds) && expiresInSeconds > 0
-        ? Math.max(0, expiresInSeconds - 60) * 1000
-        : TOKEN_TTL_MS;
-      cachedTokenExpiresAt = Date.now() + ttl;
+      cachedTokenExpiresAt = Date.now() + getTokenTtlMs(result, Date.now() - requestStartedAt);
       return cachedToken;
     })();
   }
@@ -284,13 +375,18 @@ async function getFabricToken(configuration) {
   }
 }
 
-function assertProviderResponse(response, configuration) {
+function assertProviderResponse(response, configuration, requestStage) {
   if (!verifySignedPayload(response, configuration.providerPublicKey)) {
+    logger.error('Provider response signature verification failed.', { requestStage });
     const error = new Error('Telebirr returned a response with an invalid signature.');
     error.status = 502;
     throw error;
   }
   if (response.result !== 'SUCCESS' || String(response.code) !== '0') {
+    logger.error('Provider rejected the payment operation.', {
+      requestStage,
+      ...providerDiagnosticFields(response),
+    });
     const error = new Error('Telebirr rejected the payment request.');
     error.status = 502;
     throw error;
@@ -351,7 +447,7 @@ async function createOrder({ merchantOrderId, amountETB, title, redirectUrl }) {
     { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}`, 'X-APP-Key': configuration.appKey },
     'create-order',
   );
-  assertProviderResponse(response, configuration);
+  assertProviderResponse(response, configuration, 'create-order');
   const prepayId = response.biz_content?.prepay_id;
   if (typeof prepayId !== 'string' || !prepayId || response.biz_content?.merch_order_id !== merchantOrderId) {
     const error = new Error('Telebirr returned incomplete order details.');
@@ -382,7 +478,7 @@ async function queryOrder(merchantOrderId) {
     { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}`, 'X-APP-Key': configuration.appKey },
     'query-order',
   );
-  assertProviderResponse(response, configuration);
+  assertProviderResponse(response, configuration, 'query-order');
   if (response.biz_content?.merch_order_id !== merchantOrderId) {
     const error = new Error('Telebirr returned order details that do not match this payment.');
     error.status = 502;

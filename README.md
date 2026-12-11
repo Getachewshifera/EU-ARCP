@@ -4,7 +4,7 @@ EU-ARCP is an npm-workspaces application with a React/Vite client and an Express
 
 ## Requirements
 
-- Node.js 20.19+ or 22.12+
+- Node.js >=22.19.0 <27
 - npm
 
 ## Setup
@@ -15,7 +15,11 @@ From the project root, install all workspace dependencies:
 npm install
 ```
 
-The server reads its configuration from `server/.env`. Copy `server/.env.example` to `server/.env`; the default `MONGODB_URI` expects MongoDB on `127.0.0.1:27017`. Set `JWT_SECRET` to a private random value with at least 32 characters; generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Email delivery uses Nodemailer with Brevo SMTP. Set `SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER` to the Brevo SMTP login, `SMTP_PASS` to the generated Brevo SMTP key (not the API key), and `SMTP_FROM` to `EUARCP <verified-sender-address>`. Add `TEST_EMAIL` to run the optional SMTP verification-and-send check with `npm run test:smtp --workspace server`. SMTP acceptance confirms relay acceptance only; it does not guarantee inbox delivery. Password-reset requests use the account username and send to the email address stored on that user's database record. Set `PUBLIC_API_URL` to the API's public base URL; material downloads and uploaded website images use this value to generate public links. The API binds its assigned `PORT` before checking storage, MongoDB, and academic seed readiness; API routes and Socket.IO remain unavailable until those checks complete, and the health endpoint reports `503` until ready. A required dependency failure is logged and terminates startup. Never commit real credentials to the repository; keep local secrets in `server/.env` only.
+Post images are stored in the configured private Supabase Storage bucket and served through the API. Existing posts whose images were only on Render's local filesystem may need their images uploaded again from **Admin → Posts**.
+
+The server reads its configuration from `server/.env`. Copy `server/.env.example` to `server/.env`; the default `MONGODB_URI` expects MongoDB on `127.0.0.1:27017`. Set `JWT_SECRET` to a private random value with at least 32 characters; generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Email delivery uses Nodemailer with Brevo SMTP. Set `SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER` to the Brevo SMTP login, `SMTP_PASS` to the generated Brevo SMTP key (not the API key), and `SMTP_FROM` to `EUARCP <verified-sender-address>`. Add `TEST_EMAIL` to run the optional SMTP verification-and-send check with `npm run test:smtp --workspace server`. SMTP acceptance confirms relay acceptance only; it does not guarantee inbox delivery. Password-reset requests use the account username and send to the email address stored on that user's database record. Set `PUBLIC_API_URL` to the API's public base URL; material downloads and uploaded website images use this value to generate public links. The API binds its assigned `PORT` before checking storage, MongoDB, and academic seed readiness; API routes and Socket.IO remain unavailable until those checks complete, and the health endpoint reports `503` until ready. A required dependency failure is logged and terminates startup. The server start and development scripts use Node's `--use-system-ca` option, which adds the OS trust store to Node's bundled trusted CA certificates without disabling TLS or hostname verification. This requires Node.js 22.19 or later. Never commit real credentials to the repository; keep local secrets in `server/.env` only.
+
+Telebirr's sandbox uses the H5 C2B gateway and checkout URLs shown in `server/.env.example`. `TELEBIRR_NOTIFY_URL` defaults to `${PUBLIC_API_URL}/api/payments/telebirr/notify`; the resulting HTTPS URL must be registered/allowlisted with Telebirr. For production, use the production API URL and set `TELEBIRR_CHECKOUT_BASE_URL` only to the checkout base URL confirmed for your merchant by Telebirr. The production checkout URL is not guessed by the application.
 
 To create the first administrator, set `ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` (8–200 characters, including uppercase and lowercase letters, a number, and a special character) in `server/.env`, then run `npm run seed:admin --workspace server`. Optionally set `ADMIN_USERNAME`; it defaults to the email address before `@`. Keep these values private and use a unique password instead of a shared default. From **Admin → System settings**, administrators can update the public site name, browser title, header/footer text and colors, page background, card and text colors, home hero and about content, logo, hero image, homepage hero-image brightness (50–150%), and global animation/transition duration (0–1000 ms) or disable motion. Logo and hero images can be uploaded as JPEG, PNG, or WebP files up to 5 MB, or configured using an HTTP(S) image URL. Each user can separately customize their own private-chat colors and upload a private background image. The same admin page controls maintenance mode and its custom user message; maintenance mode blocks non-admin page and API access while preserving administrator access.
 
@@ -29,6 +33,8 @@ npm run dev:server
 ```
 
 The client runs on Vite's local development URL. The API listens on port 5000 by default outside production; Render's assigned `PORT` is required in production. `GET /api/health` returns `503` until MongoDB, private Supabase Storage, and university seeding are ready, then returns `200`.
+
+The initial Ethiopian university seed runs once for a fresh database. Its completion marker is persisted in the private `seed_states` collection; if universities already exist and no marker is present, startup records the installation as initialized without adding or changing university data. Normal restarts never restore deleted universities. To intentionally restore missing entries from the initial list, run `npm run seed:universities --workspace server`.
 
 Build the client for production with:
 

@@ -4,11 +4,12 @@
   "private": true,
   "main": "server.js",
   "scripts": {
-    "dev": "nodemon --watch server.js",
-     "start": "node server.js",
+    "dev": "nodemon --exec \"node --use-system-ca\" server.js",
+     "start": "node --use-system-ca server.js",
     "test": "node --test tests/*.test.js",
     "test:smtp": "node scripts/testSmtp.js",
-    "seed:admin": "node seeders/adminSeeder.js"
+     "seed:admin": "node seeders/adminSeeder.js",
+     "seed:universities": "node seeders/universitySeeder.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

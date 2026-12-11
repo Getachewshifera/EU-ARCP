@@ -15,7 +15,7 @@ const telebirrService = require('./services/telebirrService');
 const { verifyStorageConnection } = require('./config/storage');
 const { connectDatabase } = require('./config/database');
 const mongoose = require('mongoose');
-const { seedUniversities } = require('./seeders/universitySeeder');
+const { ensureInitialUniversitySeeded } = require('./services/universitySeedInitializer');
 const authRoutes = require('./routes/authRoutes');
 const userRoutes = require('./routes/userRoutes');
 const adminRoutes = require('./routes/adminRoutes');
@@ -153,8 +153,8 @@ async function startServer() {
     startupState.storageReady = true;
     console.log('Connecting to MongoDB...');
     await connectDatabase(MONGODB_URI);
-    console.log('Seeding university academic structures...');
-    await seedUniversities();
+    console.log('Checking initial university seed state...');
+    await ensureInitialUniversitySeeded();
     const telebirrIssues = telebirrService.getConfigurationIssues();
     if (telebirrIssues.length) {
       console.warn('Telebirr payments are unavailable:', telebirrIssues.join(' '));
