@@ -220,7 +220,7 @@ function createNonce() {
   return crypto.randomBytes(16).toString('hex');
 }
 
-async function postJson(url, body, headers = {}) {
+async function postJson(url, body, headers = {}, requestStage = 'request') {
   let response;
   try {
     response = await fetch(url, {
@@ -230,8 +230,9 @@ async function postJson(url, body, headers = {}) {
       signal: AbortSignal.timeout(15000),
     });
   } catch (cause) {
-    const code = cause?.cause?.code || cause?.code || cause?.name || 'UNKNOWN';
-    logger.error('Provider connection failed.', { code });
+    const tlsErrorCode = cause?.cause?.code || cause?.code || cause?.name || 'UNKNOWN';
+    const gatewayHostname = new URL(url).hostname;
+    logger.error('Provider connection failed.', { tlsErrorCode, gatewayHostname, requestStage });
     const error = new Error('Unable to connect to the Telebirr payment service.');
     error.status = 502;
     throw error;
@@ -260,6 +261,7 @@ async function getFabricToken(configuration) {
         `${configuration.apiBaseUrl}/payment/v1/token`,
         { appSecret: configuration.appSecret },
         { 'X-APP-Key': configuration.appKey },
+        'token',
       );
       if (!result || typeof result !== 'object' || typeof result.token !== 'string' || !result.token.trim()) {
         const error = new Error('Telebirr did not return an authentication token.');
@@ -347,6 +349,7 @@ async function createOrder({ merchantOrderId, amountETB, title, redirectUrl }) {
     `${configuration.apiBaseUrl}/payment/v1/merchant/preOrder`,
     { ...payload, sign: signPayload(payload, configuration.privateKey), sign_type: SIGNATURE_TYPE },
     { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}`, 'X-APP-Key': configuration.appKey },
+    'create-order',
   );
   assertProviderResponse(response, configuration);
   const prepayId = response.biz_content?.prepay_id;
@@ -377,6 +380,7 @@ async function queryOrder(merchantOrderId) {
     `${configuration.apiBaseUrl}/payment/v1/merchant/queryOrder`,
     { ...payload, sign: signPayload(payload, configuration.privateKey), sign_type: SIGNATURE_TYPE },
     { Authorization: token.startsWith('Bearer ') ? token : `Bearer ${token}`, 'X-APP-Key': configuration.appKey },
+    'query-order',
   );
   assertProviderResponse(response, configuration);
   if (response.biz_content?.merch_order_id !== merchantOrderId) {
