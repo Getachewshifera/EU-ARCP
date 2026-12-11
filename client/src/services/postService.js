@@ -1,9 +1,8 @@
 import api from './api.js'
+import { API_BASE_URL } from './apiConfig.js'
 
 function getImageUrl(id) {
-  const apiUrl = new URL(import.meta.env.VITE_API_URL || '/api', window.location.origin)
-  const basePath = apiUrl.pathname.replace(/\/+$/, '')
-  return `${apiUrl.origin}${basePath}/posts/${encodeURIComponent(id)}/image`
+  return `${API_BASE_URL}/posts/${encodeURIComponent(id)}/image`
 }
 
 const postService = {

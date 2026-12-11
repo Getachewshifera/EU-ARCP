@@ -2,7 +2,7 @@
 const { Server } = require('socket.io');
 const User = require('../models/User');
 const { verifyToken } = require('../utils/token');
-const { CLIENT_ORIGIN } = require('../config/environment');
+const { CLIENT_ORIGINS } = require('../config/environment');
 const registerGroupChatSocket = require('./groupChatSocket');
 const registerPrivateChatSocket = require('./privateChatSocket');
 
@@ -43,15 +43,16 @@ async function removeUserFromRoom(userId, room) {
 }
 
 function attachSocketServer(httpServer) {
-  const allowedOrigins = CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean);
   io = new Server(httpServer, {
     cors: {
       origin(origin, callback) {
-        if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+        if (!origin || CLIENT_ORIGINS.includes(origin)) return callback(null, true);
         const error = new Error('Origin is not allowed by CORS.');
         error.status = 403;
         return callback(error);
       },
+      methods: ['GET', 'POST', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
     },
     maxHttpBufferSize: 1e6,
   });

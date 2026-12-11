@@ -3,7 +3,7 @@ const cors = require('cors');
 const express = require('express');
 const http = require('http');
 
-const { PORT, CLIENT_ORIGIN, MONGODB_URI } = require('./config/environment');
+const { PORT, CLIENT_ORIGINS, MONGODB_URI } = require('./config/environment');
 const telebirrService = require('./services/telebirrService');
 const { verifyStorageConnection } = require('./config/storage');
 const { connectDatabase } = require('./config/database');
@@ -36,14 +36,16 @@ const errorMiddleware = require('./middleware/errorMiddleware');
 const app = express();
 app.disable('x-powered-by');
 
-const allowedOrigins = CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean);
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    if (!origin || CLIENT_ORIGINS.includes(origin)) return callback(null, true);
     const error = new Error('Origin is not allowed by CORS.');
     error.status = 403;
     return callback(error);
   },
+  methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 204,
 }));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));

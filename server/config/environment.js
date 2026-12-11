@@ -15,10 +15,16 @@ const port = Number(process.env.PORT) || 5000;
 const publicApiUrl = (process.env.PUBLIC_API_URL || `http://localhost:${port}`).trim().replace(/\/+$/, '');
 const telebirrNotifyUrl = (process.env.TELEBIRR_NOTIFY_URL
   || `${publicApiUrl}/api/payments/telebirr/notify`).trim();
+const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const clientOrigins = [...new Set([
+  'http://localhost:5173',
+  ...clientOrigin.split(',').map((origin) => origin.trim()).filter(Boolean),
+])];
 
 const config = {
   PORT: port,
-  CLIENT_ORIGIN: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  CLIENT_ORIGIN: clientOrigin,
+  CLIENT_ORIGINS: clientOrigins,
   MONGODB_URI: (process.env.MONGODB_URI || '').trim(),
   JWT_SECRET: process.env.JWT_SECRET || '',
   SUPABASE_URL: (process.env.SUPABASE_URL || '').trim(),

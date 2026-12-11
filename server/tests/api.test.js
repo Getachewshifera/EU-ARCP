@@ -118,6 +118,28 @@ test('health and unmatched routes have explicit HTTP status responses', async ()
   });
 });
 
+test('CORS permits configured frontend origins and authorization preflights', async () => {
+  await withServer(async (baseUrl) => {
+    for (const origin of ['http://localhost:5173', 'https://euarcp.vercel.app']) {
+      const response = await fetch(`${baseUrl}/api/posts`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: origin,
+          'Access-Control-Request-Method': 'GET',
+          'Access-Control-Request-Headers': 'authorization,content-type',
+        },
+      });
+
+      assert.equal(response.status, 204);
+      assert.equal(response.headers.get('access-control-allow-origin'), origin);
+      assert.match(response.headers.get('access-control-allow-methods'), /GET/);
+      assert.match(response.headers.get('access-control-allow-methods'), /PATCH/);
+      assert.match(response.headers.get('access-control-allow-headers'), /authorization/i);
+      assert.match(response.headers.get('access-control-allow-headers'), /content-type/i);
+    }
+  });
+});
+
 test('public contact endpoint rejects invalid input before database access', async () => {
   await withServer(async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/contact`, {
