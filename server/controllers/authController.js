@@ -29,6 +29,40 @@ function normalizeEmail(email) {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
 
+function duplicateResponse(code, field, message) {
+  return { code, field, message };
+}
+
+function duplicateKeyResponse(error, role) {
+  const keyPattern = error.keyPattern || {};
+  if (keyPattern.email && keyPattern.role) {
+    return duplicateResponse(
+      'REGISTRATION_ALREADY_EXISTS',
+      'email',
+      'A registration request for this email and account type already exists.',
+    );
+  }
+  if (keyPattern.email) {
+    return duplicateResponse('EMAIL_ALREADY_REGISTERED', 'email', 'An account with this email already exists.');
+  }
+  if (keyPattern.identityId || keyPattern.role) {
+    const identityLabel = role === 'student' ? 'student ID' : 'lecturer ID';
+    return duplicateResponse(
+      'IDENTITY_ALREADY_REGISTERED',
+      'identityId',
+      `An account with this ${identityLabel} already exists.`,
+    );
+  }
+  if (keyPattern.username) {
+    return duplicateResponse('USERNAME_ALREADY_REGISTERED', 'username', 'The generated username is already in use. Please try again.');
+  }
+  return duplicateResponse(
+    'REGISTRATION_CONFLICT',
+    null,
+    'An account or registration request already exists for one of the supplied details.',
+  );
+}
+
 function publicUser(user) {
   const account = user.toObject ? user.toObject() : { ...user };
   delete account.password;
@@ -138,9 +172,23 @@ async function register(request, response, next) {
       universityId, collegeId, departmentId, programId, academicYear, level: role,
     });
 
-    const existing = await User.findOne({ $or: [{ email }, { role, identityId }] }).lean();
+    const existing = await User.findOne({ $or: [{ email }, { role, identityId }] })
+      .select('email role identityId')
+      .lean();
     if (existing) {
-      return response.status(409).json({ message: 'An account with this email or identity ID already exists.' });
+      if (normalizeEmail(existing.email) === email) {
+        return response.status(409).json(duplicateResponse(
+          'EMAIL_ALREADY_REGISTERED',
+          'email',
+          'An account with this email already exists.',
+        ));
+      }
+      const identityLabel = role === 'student' ? 'student ID' : 'lecturer ID';
+      return response.status(409).json(duplicateResponse(
+        'IDENTITY_ALREADY_REGISTERED',
+        'identityId',
+        `An account with this ${identityLabel} already exists.`,
+      ));
     }
 
     let registrationRecord = null;
@@ -221,9 +269,7 @@ async function register(request, response, next) {
       if (request.file) await fs.unlink(request.file.path).catch(() => {});
       if (registrationRecord) await RegistrationRequest.deleteOne({ _id: registrationRecord._id }).catch(() => {});
       if (createdUser) await User.deleteOne({ _id: createdUser._id });
-      if (error?.code === 11000) {
-        return response.status(409).json({ message: 'This email or identity ID has already been used.' });
-      }
+      if (error?.code === 11000) return response.status(409).json(duplicateKeyResponse(error, role));
       throw error;
     }
   } catch (error) {

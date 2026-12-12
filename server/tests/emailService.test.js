@@ -10,7 +10,7 @@ const {
 } = require('../services/emailService');
 
 test('Brevo mail service verifies SMTP and sends branded text and HTML emails to user records', async (t) => {
-  const settingNames = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM'];
+  const settingNames = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'BREVO_API_KEY'];
   const originalSettings = Object.fromEntries(settingNames.map((name) => [name, process.env[name]]));
   Object.assign(process.env, {
     SMTP_HOST: 'smtp-relay.brevo.com',
@@ -20,6 +20,7 @@ test('Brevo mail service verifies SMTP and sends branded text and HTML emails to
     SMTP_PASS: 'brevo-smtp-key-for-test-only',
     SMTP_FROM: 'Personal Sender <verified@example.com>',
   });
+  delete process.env.BREVO_API_KEY;
 
   const sentMessages = [];
   let rejectNextRecipient = false;
@@ -47,6 +48,9 @@ test('Brevo mail service verifies SMTP and sends branded text and HTML emails to
       port: 587,
       secure: false,
       auth: { user: 'brevo-smtp-login', pass: 'brevo-smtp-key-for-test-only' },
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 15_000,
     });
 
     const registrationUser = {
@@ -110,6 +114,50 @@ test('Brevo mail service verifies SMTP and sends branded text and HTML emails to
       (error) => error.code === 'EENVELOPE',
     );
     assert.equal(sentMessages[5].to, 'rejected@example.org');
+  } finally {
+    for (const [name, value] of Object.entries(originalSettings)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+});
+
+test('Brevo API sends transactional email over HTTPS when an API key is configured', async (t) => {
+  const originalSettings = Object.fromEntries(
+    ['BREVO_API_KEY', 'SMTP_FROM'].map((name) => [name, process.env[name]]),
+  );
+  process.env.BREVO_API_KEY = 'brevo-api-key-for-test-only';
+  process.env.SMTP_FROM = 'EUARCP <verified@example.com>';
+  const requests = [];
+  const loggedErrors = [];
+  let responseStatus = 201;
+  t.mock.method(global, 'fetch', async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: responseStatus < 300,
+      status: responseStatus,
+      body: { async cancel() {} },
+      async json() {
+        return { messageId: 'test-message-id' };
+      },
+    };
+  });
+  t.mock.method(console, 'error', (...args) => loggedErrors.push(args));
+
+  try {
+    await sendOtpEmail({ email: 'registered@example.com' }, '123456', 'registration');
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, 'https://api.brevo.com/v3/smtp/email');
+    assert.equal(requests[0].options.method, 'POST');
+    assert.equal(requests[0].options.headers['api-key'], 'brevo-api-key-for-test-only');
+    assert.deepEqual(JSON.parse(requests[0].options.body).to, [{ email: 'registered@example.com' }]);
+    assert.match(JSON.parse(requests[0].options.body).textContent, /123456/);
+    responseStatus = 503;
+    await assert.rejects(
+      sendOtpEmail({ email: 'registered@example.com' }, '123456', 'registration'),
+      (error) => error.code === 'BREVO_API_ERROR' && error.responseCode === 503,
+    );
+    assert.doesNotMatch(JSON.stringify(loggedErrors), /brevo-api-key-for-test-only/);
   } finally {
     for (const [name, value] of Object.entries(originalSettings)) {
       if (value === undefined) delete process.env[name];

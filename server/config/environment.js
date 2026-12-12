@@ -23,11 +23,18 @@ const publicApiUrl = (process.env.PUBLIC_API_URL
   || (nodeEnv === 'production' ? '' : `http://localhost:${port}`)).trim().replace(/\/+$/, '');
 const telebirrNotifyUrl = (process.env.TELEBIRR_NOTIFY_URL
   || `${publicApiUrl}/api/payments/telebirr/notify`).trim();
-const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const defaultClientOrigin = nodeEnv === 'production'
+  ? 'https://euarcp.vercel.app'
+  : 'http://localhost:5173';
+const clientOriginValues = (process.env.CLIENT_ORIGIN || defaultClientOrigin)
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+const clientOrigin = clientOriginValues.join(',');
 const clientOrigins = [...new Set([
   'http://localhost:5173',
   'https://euarcp.vercel.app',
-  ...clientOrigin.split(',').map((origin) => origin.trim()).filter(Boolean),
+  ...clientOriginValues,
 ])];
 
 const config = {

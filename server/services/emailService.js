@@ -49,6 +49,9 @@ function getTransporter() {
     port,
     secure: SMTP_SECURE?.trim().toLowerCase() === 'true',
     auth: { user: username, pass: SMTP_PASS },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
   });
   return transporter;
 }
@@ -75,6 +78,41 @@ function logSmtpFailure(error, operation) {
     responseCode: Number.isInteger(error?.responseCode) ? error.responseCode : undefined,
     command: typeof error?.command === 'string' ? error.command : undefined,
   });
+}
+
+async function sendBrevoApiMessage(message, purpose, apiKey) {
+  try {
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'api-key': apiKey,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: message.from,
+        to: [{ email: message.to }],
+        subject: message.subject,
+        textContent: message.text,
+        htmlContent: message.html,
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    if (!response.ok) {
+      await response.body?.cancel();
+      const error = new Error('Brevo rejected the transactional email request.');
+      error.code = 'BREVO_API_ERROR';
+      error.responseCode = response.status;
+      throw error;
+    }
+
+    await response.json();
+    return { accepted: [message.to] };
+  } catch (error) {
+    logSmtpFailure(error, `${purpose} via Brevo API`);
+    throw error;
+  }
 }
 
 function escapeHtml(value) {
@@ -149,8 +187,13 @@ function createOtpContent(otp, purpose, activationDetails) {
 }
 
 async function sendMessage(message, purpose) {
-  const mailer = getTransporter();
   const outgoingMessage = { ...message, from: getSender() };
+  const brevoApiKey = process.env.BREVO_API_KEY?.trim();
+  if (brevoApiKey) {
+    return sendBrevoApiMessage(outgoingMessage, purpose, brevoApiKey);
+  }
+
+  const mailer = getTransporter();
   try {
     const info = await mailer.sendMail(outgoingMessage);
     const accepted = Array.isArray(info.accepted)

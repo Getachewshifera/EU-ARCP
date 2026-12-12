@@ -121,7 +121,7 @@ test('health and unmatched routes have explicit HTTP status responses', async ()
 test('CORS permits configured frontend origins and authorization preflights', async () => {
   await withServer(async (baseUrl) => {
     for (const origin of ['http://localhost:5173', 'https://euarcp.vercel.app']) {
-      const response = await fetch(`${baseUrl}/api/posts`, {
+      const response = await fetch(`${baseUrl}/api/auth/register/student`, {
         method: 'OPTIONS',
         headers: {
           Origin: origin,
@@ -137,6 +137,17 @@ test('CORS permits configured frontend origins and authorization preflights', as
       assert.match(response.headers.get('access-control-allow-headers'), /authorization/i);
       assert.match(response.headers.get('access-control-allow-headers'), /content-type/i);
     }
+
+    const registrationResponse = await fetch(`${baseUrl}/api/auth/register/student`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://euarcp.vercel.app',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(registrationResponse.status, 400);
+    assert.equal(registrationResponse.headers.get('access-control-allow-origin'), 'https://euarcp.vercel.app');
   });
 });
 
