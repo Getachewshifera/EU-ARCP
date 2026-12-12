@@ -1,27 +1,24 @@
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
-const fs = require('node:fs/promises');
-const path = require('node:path');
 const test = require('node:test');
 const app = require('../server');
-const { uploadDirectory } = require('../middleware/uploadMiddleware');
 
-test('legacy registration photo URLs still serve saved profile images', async (context) => {
-  const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.png`;
-  const image = Buffer.from('legacy-registration-photo');
-  const filePath = path.join(uploadDirectory, filename);
-  await fs.writeFile(filePath, image);
-  context.after(async () => { await fs.unlink(filePath).catch(() => {}); });
-
+test('profile photos are not available through unauthenticated public avatar routes', async () => {
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve, reject) => {
     server.once('listening', resolve);
     server.once('error', reject);
   });
   try {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/legacy-avatars/${filename}`);
-    assert.equal(response.status, 200);
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), image);
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const signedUrlResponse = await fetch(`${origin}/api/users/507f1f77bcf86cd799439015/avatar-url`);
+    assert.equal(signedUrlResponse.status, 401);
+    for (const route of [
+      '/avatars/3b241101-e2bb-4255-8caf-4136c566a962.png',
+      '/legacy-avatars/1730000000-a1b2c3.png',
+    ]) {
+      const response = await fetch(`${origin}${route}`);
+      assert.equal(response.status, 404);
+    }
   } finally {
     await new Promise((resolve, reject) => {
       server.close((error) => (error ? reject(error) : resolve()));

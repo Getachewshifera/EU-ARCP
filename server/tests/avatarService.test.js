@@ -46,12 +46,15 @@ function createStorageHarness() {
                 objects.set(storagePath, Buffer.from(buffer));
                 return { error: null };
               },
-              async download(storagePath) {
-                calls.push({ type: 'download', storagePath });
-                const buffer = objects.get(storagePath);
-                return buffer
-                  ? { data: new Blob([buffer]), error: null }
-                  : { data: null, error: { statusCode: '404' } };
+              async createSignedUrl(storagePath, expiresIn) {
+                calls.push({ type: 'sign', storagePath, expiresIn });
+                if (!objects.has(storagePath)) {
+                  return { data: null, error: { statusCode: '404', message: 'Object not found' } };
+                }
+                return {
+                  data: { signedUrl: `https://private.example/${encodeURIComponent(storagePath)}?token=fresh` },
+                  error: null,
+                };
               },
               async remove(storagePaths) {
                 calls.push({ type: 'remove', storagePaths });
@@ -66,9 +69,10 @@ function createStorageHarness() {
   };
 }
 
-test('profile avatars are validated, stored privately, retrievable, and removable', async () => {
+test('profile avatars are validated, stored under their owner, signed, and removable', async () => {
   const storage = createStorageHarness();
   const { service, restore } = loadAvatarService(storage);
+  const userId = '507f1f77bcf86cd799439015';
   const file = {
     originalname: 'profile.png',
     mimetype: 'image/png',
@@ -80,17 +84,35 @@ test('profile avatars are validated, stored privately, retrievable, and removabl
     });
     assert.match(service.validateAvatarFile({ ...file, buffer: Buffer.from('not an image') }).error, /signature/);
 
-    const uploaded = await service.uploadAvatar(file);
-    assert.match(uploaded.filename, /^[a-f\d-]{36}\.png$/i);
-    assert.equal(storage.calls[0].storagePath, `avatars/${uploaded.filename}`);
+    const uploaded = await service.uploadAvatar(file, userId);
+    assert.match(uploaded.storagePath, new RegExp(`^avatars/${userId}/[a-f\\d-]{36}\\.png$`, 'i'));
+    assert.equal(storage.calls[0].storagePath, uploaded.storagePath);
     assert.equal(storage.calls[0].options.contentType, 'image/png');
     assert.equal(storage.calls[0].options.upsert, false);
 
-    const downloaded = await service.downloadAvatar(uploaded.filename);
-    assert.equal(downloaded.mimeType, 'image/png');
-    assert.deepEqual(downloaded.buffer, file.buffer);
-    await service.removeAvatar(uploaded.filename);
-    assert.equal(await service.downloadAvatar(uploaded.filename), null);
+    const signed = await service.getSignedAvatarUrl(uploaded.storagePath, userId);
+    assert.match(signed.url, /^https:\/\/private\.example\//);
+    assert.equal(signed.storagePath, uploaded.storagePath);
+    assert.equal(storage.calls[1].expiresIn, 600);
+
+    await assert.rejects(
+      service.getSignedAvatarUrl(uploaded.storagePath, '507f1f77bcf86cd799439016'),
+      { code: 'AVATAR_OBJECT_NOT_FOUND' },
+    );
+    await service.removeAvatar(uploaded.storagePath);
+    assert.equal(storage.objects.has(uploaded.storagePath), false);
+  } finally {
+    restore();
+  }
+});
+
+test('filename-only avatar records are normalized to their previous Supabase object path', () => {
+  const { service, restore } = loadAvatarService(createStorageHarness());
+  try {
+    const filename = '3b241101-e2bb-4255-8caf-4136c566a962.png';
+    assert.equal(service.normalizeAvatarPath(filename), `avatars/${filename}`);
+    assert.equal(service.normalizeAvatarPath(`avatars/${filename}`), `avatars/${filename}`);
+    assert.equal(service.normalizeAvatarPath('../private.png'), null);
   } finally {
     restore();
   }

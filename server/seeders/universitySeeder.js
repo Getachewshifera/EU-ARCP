@@ -269,13 +269,15 @@ async function seedUniversities({ connectIfNeeded = true } = {}) {
   console.log(`Seeded ${uniqueNames.length} Ethiopian universities and academic structures.`);
 }
 
+module.exports = { seedUniversities, universities };
+
 if (require.main === module) {
-  seedUniversities()
+  const { ensureInitialUniversitySeeded } = require('../services/universitySeedInitializer');
+  connectDatabase(MONGODB_URI)
+    .then(() => ensureInitialUniversitySeeded())
     .catch((error) => {
-      console.error('Unable to seed universities:', error.message);
+      console.error('Unable to initialize universities:', error.message);
       process.exitCode = 1;
     })
     .finally(() => mongoose.disconnect());
 }
-
-module.exports = { seedUniversities, universities };

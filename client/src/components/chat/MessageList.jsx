@@ -1,6 +1,6 @@
 // Purpose: Rendered list of messages in a conversation.
 import { Fragment } from 'react'
-import { getAvatarUrl } from '../../services/studentService.js'
+import ProfileAvatar from '../common/ProfileAvatar.jsx'
 import useLanguage from '../../hooks/useLanguage.js'
 
 const REACTION_OPTIONS = ['👍', '❤️', '😂', '😮', '😢', '👏']
@@ -96,11 +96,18 @@ function MessageList({
               </li>
             )}
             <li className={`d-flex gap-2 ${mine && !groupAppearance && !privateAppearance ? 'flex-row-reverse' : ''} ${groupAppearance ? `group-chat-message-row ${mine ? 'group-chat-message-row--mine' : ''}` : ''} ${privateAppearance ? `private-chat-message-row ${mine ? 'private-chat-message-row--mine' : ''}` : ''}`}>
-            {(!groupAppearance && !privateAppearance || (groupAppearance && !mine)) && (message.sender?.profilePhoto
-              ? <img alt="" className="rounded-circle border flex-shrink-0" height="32" src={getAvatarUrl(message.sender.profilePhoto)} style={{ objectFit: 'cover' }} width="32" />
-              : <span aria-hidden="true" className="rounded-circle bg-secondary-subtle flex-shrink-0 d-inline-flex justify-content-center align-items-center small fw-semibold" style={{ height: 32, width: 32 }}>
-                  {senderName.trim().slice(0, 1).toUpperCase()}
-                </span>)}
+            {(!groupAppearance && !privateAppearance || (groupAppearance && !mine)) && <ProfileAvatar
+              alt=""
+              className="rounded-circle border flex-shrink-0"
+              height={32}
+              profilePhoto={message.sender?.profilePhoto}
+              style={{ height: 32, width: 32, objectFit: 'cover' }}
+              userId={senderId}
+              width={32}
+              fallback={<span aria-hidden="true" className="rounded-circle bg-secondary-subtle flex-shrink-0 d-inline-flex justify-content-center align-items-center small fw-semibold" style={{ height: 32, width: 32 }}>
+                {senderName.trim().slice(0, 1).toUpperCase()}
+              </span>}
+            />}
             <article
               className={`border rounded-3 p-3 ${groupAppearance ? `group-chat-bubble ${mine ? 'group-chat-bubble--mine' : ''}` : privateAppearance ? `private-chat-bubble ${mine ? 'private-chat-bubble--mine' : ''}` : mine ? 'bg-primary-subtle' : 'bg-body-tertiary'}`}
               style={groupAppearance ? { '--group-chat-sender-hue': senderHue } : privateAppearance ? undefined : { maxWidth: '75%' }}

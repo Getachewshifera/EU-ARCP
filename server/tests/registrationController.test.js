@@ -13,9 +13,14 @@ const avatarService = require('../services/avatarService');
 const originalSaveAndSendOtp = otpService.saveAndSendOtp;
 otpService.saveAndSendOtp = async () => {};
 const originalUploadAvatar = avatarService.uploadAvatar;
-avatarService.uploadAvatar = async (file) => {
+avatarService.uploadAvatar = async (file, userId) => {
   assert.ok(Buffer.isBuffer(file.buffer));
-  return { filename: '3b241101-e2bb-4255-8caf-4136c566a962.png', mimeType: 'image/png' };
+  const filename = '3b241101-e2bb-4255-8caf-4136c566a962.png';
+  return {
+    filename,
+    storagePath: `avatars/${userId}/${filename}`,
+    mimeType: 'image/png',
+  };
 };
 const { register } = require('../controllers/authController');
 otpService.saveAndSendOtp = originalSaveAndSendOtp;
@@ -107,7 +112,6 @@ test('new student registration returns activation details after all required rec
     createdUserDetails = details;
     return {
       ...details,
-      _id: ids.user,
       activationExpiresAt: new Date(Date.now() + 60_000),
     };
   });
@@ -127,7 +131,7 @@ test('new student registration returns activation details after all required rec
   assert.equal(result.response.payload.email, 'new.student@example.com');
   assert.equal(result.response.payload.registrationId, ids.registration);
   assert.equal(typeof result.response.payload.temporaryPassword, 'string');
-  assert.equal(createdUserDetails.profilePhoto, '3b241101-e2bb-4255-8caf-4136c566a962.png');
+  assert.equal(createdUserDetails.profilePhoto, `avatars/${createdUserDetails._id}/3b241101-e2bb-4255-8caf-4136c566a962.png`);
 });
 
 test('duplicate student email returns an explicit 409 conflict', async (t) => {

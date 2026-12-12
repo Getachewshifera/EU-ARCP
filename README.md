@@ -36,7 +36,7 @@ npm run dev:server
 
 The client runs on Vite's local development URL. The API listens on port 5000 by default outside production; Render's assigned `PORT` is required in production. `GET /api/health` returns `503` until MongoDB, private Supabase Storage, and university seeding are ready, then returns `200`.
 
-The initial Ethiopian university seed runs once for a fresh database. Its completion marker is persisted in the private `seed_states` collection; if universities already exist and no marker is present, startup records the installation as initialized without adding or changing university data. Normal restarts never restore deleted universities. To intentionally restore missing entries from the initial list, run `npm run seed:universities --workspace server`.
+The initial Ethiopian university seed runs once for a fresh database. Its completion marker is persisted in the private `seed_states` collection; if universities already exist and no marker is present, startup records the installation as initialized without adding or changing university data. Normal restarts and `npm run seed:universities --workspace server` both use this one-time guard, so neither restores universities intentionally deleted after initialization. The manual command is only for initializing a genuinely empty database.
 
 Build the client for production with:
 

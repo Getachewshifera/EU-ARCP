@@ -2,10 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import chatService from '../../services/chatService.js'
 import userService from '../../services/userService.js'
-import { getAvatarUrl } from '../../services/studentService.js'
 import useAuth from '../../hooks/useAuth.js'
 import useLanguage from '../../hooks/useLanguage.js'
 import useSocket from '../../hooks/useSocket.js'
+import ProfileAvatar from '../common/ProfileAvatar.jsx'
 import ChatWindow from './ChatWindow.jsx'
 
 const PAGE_SIZE = 50
@@ -657,9 +657,16 @@ function PrivateMessagesPage() {
                 const id = String(result._id || result.id)
                 return (
                   <button className="list-group-item list-group-item-action d-flex align-items-center gap-2 text-start" key={id} onClick={() => void startConversation(result)} type="button">
-                    {result.profilePhoto
-                      ? <img alt="" className="rounded-circle" height="38" src={getAvatarUrl(result.profilePhoto)} style={{ objectFit: 'cover' }} width="38" />
-                      : <span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex justify-content-center align-items-center fw-semibold" style={{ width: 38, height: 38 }}>{displayName(result).slice(0, 1).toUpperCase()}</span>}
+                    <ProfileAvatar
+                      alt=""
+                      className="rounded-circle flex-shrink-0"
+                      height={38}
+                      profilePhoto={result.profilePhoto}
+                      style={{ width: 38, height: 38, objectFit: 'cover' }}
+                      userId={id}
+                      width={38}
+                      fallback={<span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex justify-content-center align-items-center fw-semibold" style={{ width: 38, height: 38 }}>{displayName(result).slice(0, 1).toUpperCase()}</span>}
+                    />
                     <span className="min-w-0">
                       <strong className="d-block text-truncate">{displayName(result)}</strong>
                       <span className="small text-secondary">{t(result.role)} · {result.department?.name || result.university?.name || result.username}</span>
@@ -688,9 +695,16 @@ function PrivateMessagesPage() {
                           }}
                           type="button"
                         >
-                          {person?.profilePhoto
-                            ? <img alt="" className="rounded-circle flex-shrink-0" height="38" src={getAvatarUrl(person.profilePhoto)} style={{ objectFit: 'cover' }} width="38" />
-                            : <span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex justify-content-center align-items-center fw-semibold flex-shrink-0" style={{ width: 38, height: 38 }}>{displayName(person).slice(0, 1).toUpperCase()}</span>}
+                          <ProfileAvatar
+                            alt=""
+                            className="rounded-circle flex-shrink-0"
+                            height={38}
+                            profilePhoto={person?.profilePhoto}
+                            style={{ width: 38, height: 38, objectFit: 'cover' }}
+                            userId={personId}
+                            width={38}
+                            fallback={<span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex justify-content-center align-items-center fw-semibold flex-shrink-0" style={{ width: 38, height: 38 }}>{displayName(person).slice(0, 1).toUpperCase()}</span>}
+                          />
                           <span className="min-w-0 flex-grow-1">
                             <span className="d-flex align-items-center justify-content-between gap-2">
                               <strong className="d-block text-truncate">{displayName(person)}</strong>
@@ -769,7 +783,8 @@ function PrivateMessagesPage() {
                 onSubmit={send}
                 onTyping={updateTyping}
                 sending={sending}
-                headerAvatar={participant?.profilePhoto ? getAvatarUrl(participant.profilePhoto) : ''}
+                headerAvatarProfilePhoto={participant?.profilePhoto}
+                headerAvatarUserId={participant?._id || participant?.id}
                 headerAvatarInitial={participant ? displayName(participant).slice(0, 1).toUpperCase() : ''}
                 showReceipts
                 status={participant ? { online } : null}

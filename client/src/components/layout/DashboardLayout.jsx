@@ -3,10 +3,10 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
 import userService from '../../services/userService.js'
-import { getAvatarUrl } from '../../services/studentService.js'
 import useLanguage from '../../hooks/useLanguage.js'
 import useTheme from '../../hooks/useTheme.js'
 import LanguageToggle from '../common/LanguageToggle.jsx'
+import ProfileAvatar from '../common/ProfileAvatar.jsx'
 import ThemeToggle from '../common/ThemeToggle.jsx'
 
 const roleNavigation = {
@@ -53,11 +53,11 @@ function DashboardLayout({ role }) {
   const { t } = useLanguage()
   const { appearance } = useTheme()
   const [displayName, setDisplayName] = useState(() => getDisplayName(user))
+  const [avatarUser, setAvatarUser] = useState(user)
   const [universityName, setUniversityName] = useState(
     user?.university && typeof user.university === 'object' ? user.university.name || '' : '',
   )
   const [universityLoadError, setUniversityLoadError] = useState(false)
-  const [avatarUrl, setAvatarUrl] = useState(() => getAvatarUrl(user?.profilePhoto))
   const links = roleNavigation[role] ?? []
 
   useEffect(() => {
@@ -68,7 +68,7 @@ function DashboardLayout({ role }) {
         const university = account?.university
         if (active && account) {
           setDisplayName(getDisplayName(account))
-          setAvatarUrl(getAvatarUrl(account.profilePhoto))
+          setAvatarUser(account)
         }
         if (active && university && typeof university === 'object') {
           setUniversityName(university.name || '')
@@ -128,12 +128,18 @@ function DashboardLayout({ role }) {
         <div className="dashboard-user">
           {/* Avatar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-            {avatarUrl
-              ? <img src={avatarUrl} alt={displayName} style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--bs-primary,#0d6efd)', flexShrink: 0 }} />
-              : <div style={{ width: 40, height: 40, borderRadius: '50%', background: 'linear-gradient(135deg,#667eea,#764ba2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
+            <ProfileAvatar
+              alt={displayName}
+              className="rounded-circle"
+              height={40}
+              profilePhoto={avatarUser?.profilePhoto}
+              style={{ border: '2px solid var(--bs-primary,#0d6efd)', flexShrink: 0, objectFit: 'cover' }}
+              userId={avatarUser?._id || avatarUser?.id}
+              width={40}
+              fallback={<div style={{ width: 40, height: 40, borderRadius: '50%', background: 'linear-gradient(135deg,#667eea,#764ba2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
                   {displayName.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'}
-                </div>
-            }
+                </div>}
+            />
             <div style={{ overflow: 'hidden' }}>
               <strong style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</strong>
               <span className="text-secondary small text-capitalize">{t(role === 'lecturer' ? 'Lecturer' : 'Student')}</span>

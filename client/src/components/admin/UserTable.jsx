@@ -2,8 +2,8 @@
 import { useState } from 'react'
 import AdminDataTable from './AdminDataTable.jsx'
 import Modal from '../common/Modal.jsx'
+import ProfileAvatar from '../common/ProfileAvatar.jsx'
 import { displayValue, formatAdminDate } from './adminData.js'
-import { getAvatarUrl } from '../../services/studentService.js'
 import useLanguage from '../../hooks/useLanguage.js'
 
 const detailsFields = [
@@ -49,27 +49,22 @@ function getUserName(user) {
 
 function UserAvatar({ user, size = 42 }) {
   const name = getUserName(user)
-  if (user.profilePhoto) {
-    return (
-      <img
-        alt=""
-        className="rounded-circle border flex-shrink-0"
-        height={size}
-        src={getAvatarUrl(user.profilePhoto)}
-        style={{ objectFit: 'cover' }}
-        width={size}
-      />
-    )
-  }
-  return (
-    <span
+  return <ProfileAvatar
+    alt=""
+    className="rounded-circle border flex-shrink-0"
+    height={size}
+    profilePhoto={user.profilePhoto}
+    style={{ objectFit: 'cover' }}
+    userId={user._id || user.id}
+    width={size}
+    fallback={<span
       aria-hidden="true"
       className="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0"
       style={{ width: size, height: size }}
     >
       {(name || user.email || '?').trim().slice(0, 1).toUpperCase()}
-    </span>
-  )
+    </span>}
+  />
 }
 
 function getUserStatus(user) {
@@ -220,7 +215,6 @@ function UserTable({ users = [], onRoleChange, onStatusChange, onDelete, current
               <div className="min-w-0">
                 <h3 className="h5 mb-1 text-break">{getUserName(selectedUser)}</h3>
                 <div className="text-secondary text-break">{displayValue(selectedUser.email)}</div>
-                <div className="small text-secondary">{t('Profile photo')}: {selectedUser.profilePhoto ? t('Available') : t('Not provided')}</div>
               </div>
             </div>
             <dl className="row mb-0">

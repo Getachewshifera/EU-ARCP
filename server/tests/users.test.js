@@ -50,5 +50,6 @@ test('profile updates normalize form aliases and ignore immutable IDs and userna
 
 test('profile updates reject unsupported account fields', () => {
   assert.match(normalizeUserProfileUpdate({ unknownProfileField: 'value' }).error, /Only profile fields/i);
+  assert.match(normalizeUserProfileUpdate({ profilePhoto: 'https://temporary.example/photo.png' }).error, /Only profile fields/i);
   assert.match(normalizeUserProfileUpdate({ username: 'student' }).error, /Provide profile fields/i);
 });

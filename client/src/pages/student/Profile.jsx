@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import studentService, { getAvatarUrl } from '../../services/studentService.js'
+import studentService from '../../services/studentService.js'
 import { asEntity, getErrorMessage } from '../../components/portal/student/StudentHelpers.js'
 import { PageHeader, LoadingState, ErrorState, Notice } from '../../components/portal/student/StudentUi.jsx'
+import ProfileAvatar from '../../components/common/ProfileAvatar.jsx'
 import useLanguage from '../../hooks/useLanguage.js'
 
 function Initials({ name }) {
@@ -94,7 +95,7 @@ export default function Profile() {
       setDepartments(departmentItems)
       setPrograms(programItems)
       setAcademicYears(academicYearItems)
-      setPhotoPreview(getAvatarUrl(result.profilePhoto))
+      setPhotoPreview('')
       setError('')
     } catch (requestError) {
       setError(getErrorMessage(requestError))
@@ -106,6 +107,10 @@ export default function Profile() {
     const timer = window.setTimeout(loadProfile, 0)
     return () => window.clearTimeout(timer)
   }, [loadProfile])
+  useEffect(() => () => {
+    if (photoPreview.startsWith('blob:')) URL.revokeObjectURL(photoPreview)
+  }, [photoPreview])
+
   async function handlePhotoChange(e) {
     const file = e.target.files?.[0]
     if (!file) return
@@ -120,12 +125,12 @@ export default function Profile() {
       const updated = res.data?.user
       if (updated) {
         setProfile(updated)
-        setPhotoPreview(getAvatarUrl(updated.profilePhoto))
+        setPhotoPreview('')
       }
       setNotice(t('Profile photo updated.'))
     } catch (err) {
       setError(getErrorMessage(err, t('Could not upload photo. Use JPEG/PNG/WebP under 5 MB.')))
-      setPhotoPreview(getAvatarUrl(profile.profilePhoto))
+      setPhotoPreview('')
     } finally {
       setPhotoUploading(false)
       if (photoInputRef.current) photoInputRef.current.value = ''
@@ -258,7 +263,16 @@ export default function Profile() {
                 <div style={{ position: 'relative', display: 'inline-block' }}>
                   {photoPreview
                     ? <img src={photoPreview} alt={t('Profile')} style={{ width: 88, height: 88, borderRadius: '50%', objectFit: 'cover', border: '3px solid var(--bs-primary,#0d6efd)', display: 'block' }} />
-                    : <Initials name={[profile.firstName, profile.middleName].filter(Boolean).join(' ') || profile.name || ''} />}
+                    : <ProfileAvatar
+                      alt={t('Profile')}
+                      className="rounded-circle"
+                      height={88}
+                      profilePhoto={profile.profilePhoto}
+                      style={{ width: 88, height: 88, objectFit: 'cover', border: '3px solid var(--bs-primary,#0d6efd)', display: 'block' }}
+                      userId={profile._id || profile.id}
+                      width={88}
+                      fallback={<Initials name={[profile.firstName, profile.middleName].filter(Boolean).join(' ') || profile.name || ''} />}
+                    />}
                   <button type="button" title={t('Change photo')} disabled={photoUploading} onClick={() => photoInputRef.current?.click()}
                     style={{ position: 'absolute', bottom: 2, right: 2, width: 28, height: 28, borderRadius: '50%', background: 'var(--bs-primary,#0d6efd)', border: '2px solid #fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0 }}>
                     {photoUploading

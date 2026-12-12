@@ -1,14 +1,4 @@
 import api from './api.js'
-import { API_ORIGIN } from './apiConfig.js'
-
-// Convert a stored profilePhoto filename to a full URL
-export function getAvatarUrl(profilePhoto) {
-  if (!profilePhoto) return ''
-  if (/^https?:\/\//i.test(profilePhoto)) return profilePhoto
-  const legacyPhoto = profilePhoto.match(/^\/uploads\/(\d+-[a-f\d]+\.(?:jpe?g|png))$/i)
-  if (legacyPhoto) return `${API_ORIGIN}/legacy-avatars/${encodeURIComponent(legacyPhoto[1])}`
-  return `${API_ORIGIN}/avatars/${profilePhoto.replace(/^\/avatars\//, '')}`
-}
 
 const byId = (path, id) => `${path}/${encodeURIComponent(id)}`
 const studentService = {

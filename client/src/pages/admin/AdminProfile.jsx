@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import userService from '../../services/userService.js'
-import { getAvatarUrl } from '../../services/studentService.js'
+import ProfileAvatar from '../../components/common/ProfileAvatar.jsx'
 import useLanguage from '../../hooks/useLanguage.js'
 
 const editableFields = [
@@ -174,13 +174,17 @@ function AdminProfile() {
         <form className="card" onSubmit={saveProfile}>
           <div className="card-body">
             <div className="d-flex align-items-center gap-3 mb-4">
-              <img
+              <ProfileAvatar
                 alt={t('Profile')}
                 className="rounded-circle border"
                 height="80"
-                src={getAvatarUrl(profile.profilePhoto) || '/image.png'}
-                style={{ objectFit: 'cover' }}
+                profilePhoto={profile.profilePhoto}
+                style={{ objectFit: 'cover', flexShrink: 0 }}
+                userId={profile._id || profile.id}
                 width="80"
+                fallback={<span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center fw-semibold" style={{ width: 80, height: 80 }}>
+                  {(profile.firstName || profile.name || '?').trim().slice(0, 1).toUpperCase()}
+                </span>}
               />
               <div>
                 <div className="fw-semibold">{profile.name || [profile.firstName, profile.lastName].filter(Boolean).join(' ')}</div>

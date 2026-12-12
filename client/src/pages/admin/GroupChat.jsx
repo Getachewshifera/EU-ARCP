@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import GroupChat from '../../components/chat/GroupChat.jsx'
 import chatService from '../../services/chatService.js'
-import studentService, { getAvatarUrl } from '../../services/studentService.js'
+import studentService from '../../services/studentService.js'
+import ProfileAvatar from '../../components/common/ProfileAvatar.jsx'
 import useLanguage from '../../hooks/useLanguage.js'
 
 function AdminGroupChat() {
@@ -135,9 +136,16 @@ function AdminGroupChat() {
                 return (
                   <li className="list-group-item d-flex justify-content-between align-items-center gap-3" key={memberId || index}>
                     <span className="d-flex align-items-center gap-3 min-w-0">
-                      {member.profilePhoto
-                        ? <img alt="" className="rounded-circle flex-shrink-0" height="44" src={getAvatarUrl(member.profilePhoto)} style={{ objectFit: 'cover' }} width="44" />
-                        : <span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0" style={{ width: 44, height: 44 }}>{memberName.trim().slice(0, 1).toUpperCase()}</span>}
+                      <ProfileAvatar
+                        alt=""
+                        className="rounded-circle flex-shrink-0"
+                        height={44}
+                        profilePhoto={member.profilePhoto}
+                        style={{ width: 44, height: 44, objectFit: 'cover' }}
+                        userId={memberId}
+                        width={44}
+                        fallback={<span aria-hidden="true" className="rounded-circle bg-secondary-subtle d-inline-flex align-items-center justify-content-center fw-semibold flex-shrink-0" style={{ width: 44, height: 44 }}>{memberName.trim().slice(0, 1).toUpperCase()}</span>}
+                      />
                       <span className="text-truncate">
                         <span className="d-block fw-semibold">{memberName}</span>
                         {(isOwner || isAdmin) && <span className="badge text-bg-secondary mt-1">{t(isOwner ? 'Owner' : 'Admin')}</span>}

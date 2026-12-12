@@ -195,17 +195,19 @@ async function register(request, response, next) {
     let createdUser = null;
     const generatedUsername = await generateUniqueUsername({ role, identityId });
     const temporaryPassword = generatePassword(14);
-    let profilePhoto = typeof payload.profilePhoto === 'string' ? payload.profilePhoto.trim() : '';
-    let uploadedAvatarFilename = '';
+    const userId = new mongoose.Types.ObjectId();
+    let profilePhoto = '';
+    let uploadedAvatarPath = '';
 
     try {
       if (request.file) {
-        const uploadedAvatar = await persistAvatar(request.file);
-        uploadedAvatarFilename = uploadedAvatar.filename;
-        profilePhoto = uploadedAvatar.filename;
+        const uploadedAvatar = await persistAvatar(request.file, userId);
+        uploadedAvatarPath = uploadedAvatar.storagePath;
+        profilePhoto = uploadedAvatar.storagePath;
       }
 
       createdUser = await User.create({
+        _id: userId,
         firstName,
         middleName,
         lastName,
@@ -268,9 +270,9 @@ async function register(request, response, next) {
         registrationId: String(registrationRecord._id),
       });
     } catch (error) {
-      if (uploadedAvatarFilename) {
+      if (uploadedAvatarPath) {
         try {
-          await removeAvatar(uploadedAvatarFilename);
+          await removeAvatar(uploadedAvatarPath);
         } catch (cleanupError) {
           console.error('Unable to remove profile photo after failed registration:', cleanupError.message);
         }

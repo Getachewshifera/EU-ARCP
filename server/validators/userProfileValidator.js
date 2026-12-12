@@ -4,7 +4,6 @@ const fieldAliases = {
   collegeId: 'college',
   departmentId: 'department',
   programId: 'program',
-  profilePicture: 'profilePhoto',
 };
 
 const editableFields = new Set([
@@ -12,7 +11,6 @@ const editableFields = new Set([
   'middleName',
   'lastName',
   'bio',
-  'profilePhoto',
   'university',
   'college',
   'department',

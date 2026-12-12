@@ -3,6 +3,7 @@ const express = require('express');
 const authMiddleware = require('../middleware/authMiddleware');
 const adminMiddleware = require('../middleware/adminMiddleware');
 const { uploadAvatar, uploadChatBackground } = require('../middleware/uploadMiddleware');
+const { getUserAvatarUrl } = require('../controllers/avatarController');
 const {
   listUsers,
   updateUser,
@@ -30,6 +31,7 @@ router.delete('/me/chat-appearance/image', deleteCurrentChatBackground);
 router.patch('/me', updateCurrentUser);
 router.patch('/me/password', changePassword);
 router.patch('/me/photo', uploadAvatar.single('photo'), uploadProfilePhoto);
+router.get('/:id/avatar-url', getUserAvatarUrl);
 router.get('/', adminMiddleware, listUsers);
 router.patch('/:id', adminMiddleware, updateUser);
 router.delete('/:id', adminMiddleware, deleteUser);

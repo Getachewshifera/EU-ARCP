@@ -2,6 +2,7 @@
 import MessageInput from './MessageInput.jsx'
 import MessageList from './MessageList.jsx'
 import useLanguage from '../../hooks/useLanguage.js'
+import ProfileAvatar from '../common/ProfileAvatar.jsx'
 
 function ChatWindow({
   title,
@@ -37,7 +38,8 @@ function ChatWindow({
   attachmentAccept,
   attachmentHint,
   attachmentLabel,
-  headerAvatar,
+  headerAvatarProfilePhoto,
+  headerAvatarUserId,
   headerAvatarInitial,
 }) {
   const { t } = useLanguage()
@@ -58,8 +60,16 @@ function ChatWindow({
     >
       <header className="card-header bg-body d-flex justify-content-between align-items-center gap-2">
         <h2 className="h6 mb-0 text-truncate d-flex align-items-center gap-2">
-          {headerAvatar
-            ? <img alt="" className="chat-window__avatar" src={headerAvatar} />
+          {headerAvatarProfilePhoto
+            ? <ProfileAvatar
+              alt=""
+              className="chat-window__avatar"
+              profilePhoto={headerAvatarProfilePhoto}
+              userId={headerAvatarUserId}
+              fallback={headerAvatarInitial
+                ? <span aria-hidden="true" className="chat-window__avatar chat-window__avatar--initial">{headerAvatarInitial}</span>
+                : null}
+            />
             : headerAvatarInitial
               ? <span aria-hidden="true" className="chat-window__avatar chat-window__avatar--initial">{headerAvatarInitial}</span>
               : null}

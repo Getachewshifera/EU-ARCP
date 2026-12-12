@@ -36,7 +36,6 @@ const paymentRoutes = require('./routes/paymentRoutes');
 const dashboardRoutes = require('./routes/dashboardRoutes');
 const { attachSocketServer } = require('./sockets/socket');
 const maintenanceMiddleware = require('./middleware/maintenanceMiddleware');
-const { getAvatar } = require('./controllers/avatarController');
 require('./middleware/uploadMiddleware');
 const notFoundMiddleware = require('./middleware/notFoundMiddleware');
 const errorMiddleware = require('./middleware/errorMiddleware');
@@ -78,19 +77,6 @@ app.use('/api', (_request, response, next) => {
     return response.status(503).json({ status: 'unavailable' });
   }
   return next();
-});
-const path = require('path');
-const { avatarDirectory, uploadDirectory } = require('./middleware/uploadMiddleware');
-app.use('/avatars', express.static(avatarDirectory));
-app.get('/avatars/:filename', getAvatar);
-app.get('/legacy-avatars/:filename', (request, response, next) => {
-  const { filename } = request.params;
-  if (!/^\d+-[a-f\d]+\.(?:jpe?g|png)$/i.test(filename)) return response.sendStatus(404);
-  return response.sendFile(path.join(uploadDirectory, filename), (error) => {
-    if (!error) return;
-    if (error.code === 'ENOENT') return response.sendStatus(404);
-    return next(error);
-  });
 });
 app.use('/api', maintenanceMiddleware);
 app.use('/api/auth', authRoutes);

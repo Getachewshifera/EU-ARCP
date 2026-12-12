@@ -1,0 +1,55 @@
+import { useEffect, useState } from 'react'
+import { resolveProfilePhotoUrl } from '../../services/avatarService.js'
+
+function ProfileAvatar({
+  userId,
+  profilePhoto,
+  alt = '',
+  className = '',
+  style,
+  width,
+  height,
+  loading = 'lazy',
+  fallback = null,
+}) {
+  const [url, setUrl] = useState('')
+  const [retryKey, setRetryKey] = useState('')
+  const [failedKey, setFailedKey] = useState('')
+  const photoKey = userId && profilePhoto ? `${String(userId)}:${String(profilePhoto)}` : ''
+
+  useEffect(() => {
+    let active = true
+    setUrl('')
+    if (!photoKey) return () => { active = false }
+
+    resolveProfilePhotoUrl(userId, profilePhoto, { forceRefresh: retryKey === photoKey })
+      .then((signedUrl) => {
+        if (active) setUrl(signedUrl)
+      })
+      .catch(() => {
+        if (active) setFailedKey(photoKey)
+      })
+
+    return () => { active = false }
+  }, [photoKey, profilePhoto, retryKey, userId])
+
+  if (!url || failedKey === photoKey) return fallback
+
+  return (
+    <img
+      alt={alt}
+      className={className}
+      height={height}
+      loading={loading}
+      onError={() => {
+        if (retryKey !== photoKey) setRetryKey(photoKey)
+        else setFailedKey(photoKey)
+      }}
+      src={url}
+      style={style}
+      width={width}
+    />
+  )
+}
+
+export default ProfileAvatar
