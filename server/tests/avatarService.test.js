@@ -1,14 +1,19 @@
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs/promises');
 const Module = require('node:module');
+const os = require('node:os');
+const path = require('node:path');
 const { test } = require('node:test');
 
-function loadAvatarService(storage) {
+function loadAvatarService(storage, directories = {}) {
   const servicePath = require.resolve('../services/avatarService');
   const previousService = require.cache[servicePath];
   const originalLoad = Module._load;
   delete require.cache[servicePath];
   Module._load = function loadStorageMock(request, parent, isMain) {
     if (parent?.filename === servicePath && request === '../config/storage') return storage;
+    if (parent?.filename === servicePath && request === '../middleware/uploadMiddleware') return directories;
     return originalLoad.call(this, request, parent, isMain);
   };
   let service;
@@ -113,6 +118,32 @@ test('filename-only avatar records are normalized to their previous Supabase obj
     assert.equal(service.normalizeAvatarPath(filename), `avatars/${filename}`);
     assert.equal(service.normalizeAvatarPath(`avatars/${filename}`), `avatars/${filename}`);
     assert.equal(service.normalizeAvatarPath('../private.png'), null);
+  } finally {
+    restore();
+  }
+});
+
+test('legacy local avatar files migrate into the user-scoped private bucket path', async (context) => {
+  const storage = createStorageHarness();
+  const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'euarcp-avatar-'));
+  const avatarDirectory = path.join(temporaryDirectory, 'avatars');
+  await fs.mkdir(avatarDirectory);
+  const filename = `${crypto.randomUUID()}.png`;
+  await fs.writeFile(path.join(avatarDirectory, filename), Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3,
+  ]));
+  context.after(async () => fs.rm(temporaryDirectory, { recursive: true, force: true }));
+
+  const { service, restore } = loadAvatarService(storage, {
+    avatarDirectory,
+    uploadDirectory: temporaryDirectory,
+  });
+  try {
+    const userId = '507f1f77bcf86cd799439015';
+    const avatar = await service.getSignedAvatarUrl(`/uploads/${filename}`, userId);
+    assert.equal(avatar.migratedFrom, filename);
+    assert.match(avatar.storagePath, new RegExp(`^avatars/${userId}/[a-f\\d-]{36}\\.png$`, 'i'));
+    assert.equal(storage.objects.has(avatar.storagePath), true);
   } finally {
     restore();
   }

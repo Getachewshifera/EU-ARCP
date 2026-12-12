@@ -134,6 +134,35 @@ test('new student registration returns activation details after all required rec
   assert.equal(createdUserDetails.profilePhoto, `avatars/${createdUserDetails._id}/3b241101-e2bb-4255-8caf-4136c566a962.png`);
 });
 
+test('new lecturer registration stores an uploaded photo under the lecturer user ID', async (t) => {
+  mockReferenceQueries(t);
+  mockExistingUserQuery(t, null);
+  let createdUserDetails;
+  t.mock.method(User, 'create', async (details) => {
+    createdUserDetails = details;
+    return {
+      ...details,
+      activationExpiresAt: new Date(Date.now() + 60_000),
+    };
+  });
+  t.mock.method(RegistrationRequest, 'create', async () => ({ _id: ids.registration }));
+  const request = mockRegistrationRequest();
+  request.params.role = 'lecturer';
+  request.body.email = 'new.lecturer@example.com';
+  request.file = {
+    originalname: 'profile.png',
+    mimetype: 'image/png',
+    buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  };
+
+  const result = await invokeRegister(request);
+
+  assert.equal(result.error, undefined);
+  assert.equal(result.response.statusCode, 201);
+  assert.equal(createdUserDetails.role, 'lecturer');
+  assert.equal(createdUserDetails.profilePhoto, `avatars/${createdUserDetails._id}/3b241101-e2bb-4255-8caf-4136c566a962.png`);
+});
+
 test('duplicate student email returns an explicit 409 conflict', async (t) => {
   mockReferenceQueries(t);
   mockExistingUserQuery(t, {

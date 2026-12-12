@@ -89,8 +89,8 @@ async function createSignedUrl(storagePath) {
   const { data, error: signingError } = await getSupabaseClient().storage.from(bucket)
     .createSignedUrl(storagePath, SIGNED_URL_TTL_SECONDS);
   if (signingError || !data?.signedUrl) {
-    const isMissing = String(signingError?.statusCode || '') === '404'
-      || /object not found/i.test(signingError?.message || '');
+    const isMissing = String(signingError?.statusCode || signingError?.status || '') === '404'
+      || /object.*not found/i.test(signingError?.message || '');
     throw createAvatarError(
       isMissing ? 'The stored profile photo is no longer available.' : 'Unable to retrieve the profile photo.',
       isMissing ? 404 : 502,
