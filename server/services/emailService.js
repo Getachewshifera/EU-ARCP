@@ -87,13 +87,29 @@ function escapeHtml(value) {
   })[character]);
 }
 
-function createOtpContent(otp, purpose) {
+function createOtpContent(otp, purpose, activationDetails) {
   const isPasswordReset = purpose === 'password-reset';
   const subject = isPasswordReset ? 'EUARCP Password Reset Code' : 'Verify your EUARCP account';
   const heading = isPasswordReset ? 'Reset your password' : 'Verify your email address';
   const introduction = isPasswordReset
     ? 'Use this code to continue resetting your EUARCP password.'
     : 'Use this code to verify the email address registered to your EUARCP account.';
+  const activationText = activationDetails ? [
+    '',
+    'Your account activation details',
+    `Account type: ${activationDetails.role}`,
+    `Username: ${activationDetails.username}`,
+    `Temporary password: ${activationDetails.temporaryPassword}`,
+    'Use these credentials on the EUARCP activation page to choose a new password.',
+    'The activation window expires in 5 minutes.',
+  ] : [];
+  const activationHtml = activationDetails
+    ? `<h2 style="margin:28px 0 12px;font-size:20px">Your account activation details</h2>
+            <p style="line-height:1.6">Account type: ${escapeHtml(activationDetails.role)}</p>
+            <p style="line-height:1.6">Username: <strong>${escapeHtml(activationDetails.username)}</strong></p>
+            <p style="line-height:1.6">Temporary password: <strong>${escapeHtml(activationDetails.temporaryPassword)}</strong></p>
+            <p style="line-height:1.6">Use these credentials on the EUARCP activation page to choose a new password. The activation window expires in 5 minutes.</p>`
+    : '';
   const text = [
     'EUARCP',
     '',
@@ -105,6 +121,7 @@ function createOtpContent(otp, purpose) {
     'This code expires in 5 minutes and can only be used once.',
     'Never share this code with anyone. EUARCP staff will never ask you for it.',
     'If you did not request this code, you can ignore this email.',
+    ...activationText,
   ].join('\n');
   const html = `<!doctype html>
 <html lang="en">
@@ -121,6 +138,7 @@ function createOtpContent(otp, purpose) {
             <p style="margin:0 0 8px;line-height:1.5">This code expires in <strong>5 minutes</strong> and can only be used once.</p>
             <p style="margin:0 0 8px;line-height:1.5">Never share this code with anyone. EUARCP staff will never ask you for it.</p>
             <p style="margin:0;color:#64748b;line-height:1.5">If you did not request this code, you can ignore this email.</p>
+            ${activationHtml}
           </td></tr>
         </table>
       </td></tr>
@@ -160,13 +178,13 @@ async function verifySmtpConnection() {
   }
 }
 
-async function sendOtpEmail(user, otp, purpose) {
+async function sendOtpEmail(user, otp, purpose, activationDetails) {
   if (!user || typeof user.email !== 'string' || !EMAIL_PATTERN.test(user.email.trim())) {
     const error = new Error('The user does not have a valid registered email address.');
     error.code = 'EENVELOPE';
     throw error;
   }
-  const { subject, text, html } = createOtpContent(otp, purpose);
+  const { subject, text, html } = createOtpContent(otp, purpose, activationDetails);
   return sendMessage({
     to: user.email,
     subject,

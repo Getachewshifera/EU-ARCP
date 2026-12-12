@@ -66,19 +66,35 @@ test('Brevo mail service verifies SMTP and sends branded text and HTML emails to
     assert.match(registrationMessage.html, /six-digit verification code/i);
     assert.deepEqual(registrationMessage.from, { name: 'EUARCP', address: 'verified@example.com' });
 
+    const combinedUser = {
+      email: 'student.combined@example.com',
+      async save() {},
+    };
+    await saveAndSendOtp(combinedUser, 'registration', {
+      role: 'student',
+      username: 'student-456',
+      temporaryPassword: 'TempPass2!',
+    });
+    const combinedMessage = sentMessages[1];
+    assert.equal(combinedMessage.to, combinedUser.email);
+    assert.match(combinedMessage.text, /code is: \d{6}/);
+    assert.match(combinedMessage.text, /Username: student-456/);
+    assert.match(combinedMessage.text, /Temporary password: TempPass2!/);
+    assert.match(combinedMessage.html, /Username: <strong>student-456<\/strong>/);
+
     const resetUser = { email: 'student.reset@example.net', async save() {} };
     await saveAndSendOtp(resetUser, 'password-reset');
-    assert.equal(sentMessages[1].to, resetUser.email);
-    assert.match(sentMessages[1].subject, /password reset/i);
-    assert.ok(sentMessages[1].html);
-
-    await sendActivationEmail(registrationUser, 'student-123', 'TempPass1!', 'student');
-    assert.equal(sentMessages[2].to, registrationUser.email);
-    assert.match(sentMessages[2].text, /EUARCP/);
+    assert.equal(sentMessages[2].to, resetUser.email);
+    assert.match(sentMessages[2].subject, /password reset/i);
     assert.ok(sentMessages[2].html);
 
+    await sendActivationEmail(registrationUser, 'student-123', 'TempPass1!', 'student');
+    assert.equal(sentMessages[3].to, registrationUser.email);
+    assert.match(sentMessages[3].text, /EUARCP/);
+    assert.ok(sentMessages[3].html);
+
     await sendTestEmail('smtp-test@example.org');
-    assert.equal(sentMessages[3].to, 'smtp-test@example.org');
+    assert.equal(sentMessages[4].to, 'smtp-test@example.org');
     assert.equal(createTransport.mock.callCount(), 1);
     assert.ok(sentMessages.every((message) => message.from.name === 'EUARCP'));
 
@@ -86,14 +102,14 @@ test('Brevo mail service verifies SMTP and sends branded text and HTML emails to
       sendOtpEmail({ email: '' }, '123456', 'registration'),
       (error) => error.code === 'EENVELOPE',
     );
-    assert.equal(sentMessages.length, 4);
+    assert.equal(sentMessages.length, 5);
 
     rejectNextRecipient = true;
     await assert.rejects(
       sendTestEmail('rejected@example.org'),
       (error) => error.code === 'EENVELOPE',
     );
-    assert.equal(sentMessages[4].to, 'rejected@example.org');
+    assert.equal(sentMessages[5].to, 'rejected@example.org');
   } finally {
     for (const [name, value] of Object.entries(originalSettings)) {
       if (value === undefined) delete process.env[name];

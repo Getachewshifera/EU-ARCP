@@ -9,7 +9,6 @@ const Department = require('../models/Department');
 const Program = require('../models/Program');
 const AcademicYear = require('../models/AcademicYear');
 const RegistrationRequest = require('../models/RegistrationRequest');
-const { sendActivationEmail } = require('../services/emailService');
 const { saveAndSendOtp } = require('../services/otpService');
 const { generateUniqueUsername, normalizeIdentityId } = require('../services/usernameService');
 const { generatePassword } = require('../utils/generatePassword');
@@ -43,20 +42,26 @@ function publicUser(user) {
 async function validateAcademicReferences({
   universityId, collegeId, departmentId, programId, academicYear, level,
 }) {
-  const university = universityId ? await University.findById(universityId).lean() : null;
+  const [university, college, department, program, academicYearExists] = await Promise.all([
+    universityId ? University.findById(universityId).lean() : null,
+    collegeId ? College.findById(collegeId).lean() : null,
+    departmentId ? Department.findById(departmentId).lean() : null,
+    programId ? Program.findById(programId).lean() : null,
+    level === 'student' && programId
+      ? AcademicYear.exists({ university: universityId, program: programId, name: academicYear })
+      : null,
+  ]);
   if (!university) {
     throw new Error('The selected university was not found.');
   }
 
   if (collegeId) {
-    const college = await College.findById(collegeId).lean();
     if (!college || String(college.university) !== String(university._id)) {
       throw new Error('The selected college does not belong to the selected university.');
     }
   }
 
   if (departmentId) {
-    const department = await Department.findById(departmentId).lean();
     if (!department || String(department.university || department.college) !== String(university._id)) {
       throw new Error('The selected department does not belong to the selected university.');
     }
@@ -66,13 +71,12 @@ async function validateAcademicReferences({
   }
 
   if (programId) {
-    const program = await Program.findById(programId).lean();
     if (!program) {
       throw new Error('The selected program was not found.');
     }
-    const department = await Department.findById(program.department).lean();
-    if (!department
-      || String(department.university || department.college) !== String(university._id)
+    const programDepartment = department || await Department.findById(program.department).lean();
+    if (!programDepartment
+      || String(programDepartment.university || programDepartment.college) !== String(university._id)
       || (departmentId && String(program.department) !== String(departmentId))) {
       throw new Error('The selected program does not match the selected academic structure.');
     }
@@ -87,11 +91,7 @@ async function validateAcademicReferences({
   if (level === 'student' && !programId) {
     throw new Error('Program is required for student registration.');
   }
-  if (level === 'student' && !await AcademicYear.exists({
-    university: university._id,
-    program: programId,
-    name: academicYear,
-  })) {
+  if (level === 'student' && !academicYearExists) {
     throw new Error('Select an academic year configured for the selected program.');
   }
 
@@ -198,14 +198,11 @@ async function register(request, response, next) {
         status: 'submitted',
       });
 
-      await saveAndSendOtp(createdUser, 'registration');
-
-      let emailDeliveryFailed = false;
-      try {
-        await sendActivationEmail(createdUser, generatedUsername, temporaryPassword, role);
-      } catch {
-        emailDeliveryFailed = true;
-      }
+      await saveAndSendOtp(createdUser, 'registration', {
+        username: generatedUsername,
+        temporaryPassword,
+        role,
+      });
 
       return response.status(201).json({
         username: generatedUsername,
@@ -216,10 +213,8 @@ async function register(request, response, next) {
         emailVerified: createdUser.emailVerified,
         status: 'PENDING_ACTIVATION',
         requiresPasswordChange: true,
-        emailDeliveryFailed,
-        message: emailDeliveryFailed
-          ? 'A verification code was sent to your registered email. Your activation credentials will be shown after verification.'
-          : 'A verification code and activation details were sent to your registered email.',
+        emailDeliveryFailed: false,
+        message: 'A verification code and activation details were sent to your registered email.',
         registrationId: String(registrationRecord._id),
       });
     } catch (error) {

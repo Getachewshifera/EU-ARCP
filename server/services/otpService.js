@@ -9,7 +9,7 @@ function hashOTP(value) {
   return hashSecret(String(value));
 }
 
-async function saveAndSendOtp(user, purpose) {
+async function saveAndSendOtp(user, purpose, activationDetails) {
   const otp = generateOTP();
   user.otpHash = hashOTP(otp);
   user.otpPurpose = purpose;
@@ -22,7 +22,7 @@ async function saveAndSendOtp(user, purpose) {
   }
   await user.save();
   try {
-    await sendOtpEmail(user, otp, purpose);
+    await sendOtpEmail(user, otp, purpose, activationDetails);
   } catch {
     user.otpHash = undefined;
     user.otpPurpose = undefined;
