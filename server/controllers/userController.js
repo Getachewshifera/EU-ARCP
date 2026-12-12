@@ -21,6 +21,7 @@ const { normalizeUserProfileUpdate } = require('../validators/userProfileValidat
 const { hashPassword, verifyPassword } = require('../utils/password');
 const { validatePasswordPolicy } = require('../services/passwordService');
 const { avatarDirectory, chatBackgroundDirectory } = require('../middleware/uploadMiddleware');
+const { removeAvatar, uploadAvatar } = require('../services/avatarService');
 const { removeMaterialObject } = require('../services/fileService');
 const { validateChatAppearance } = require('../validators/chatAppearanceValidator');
 
@@ -230,6 +231,13 @@ async function deleteUser(request, response, next) {
       RegistrationRequest.deleteMany({ user: userId }),
       RegistrationRequest.updateMany({ reviewedBy: userId }, { $unset: { reviewedBy: '' } }),
     ]);
+    if (user.profilePhoto) {
+      const avatarFilename = path.basename(user.profilePhoto);
+      await removeAvatar(avatarFilename);
+      await fs.unlink(path.join(avatarDirectory, avatarFilename)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    }
     await removeChatBackground(user.chatAppearance?.backgroundImage);
     await user.deleteOne();
     await ActivityLog.create({
@@ -486,21 +494,28 @@ async function changePassword(request, response, next) {
 
 async function uploadProfilePhoto(request, response, next) {
   if (!request.file) return response.status(400).json({ message: 'An image file is required.' });
+  let uploadedFilename = '';
+  let photoSaved = false;
   try {
     const user = await User.findById(request.user._id);
     if (!user) return response.status(404).json({ message: 'User was not found.' });
 
-    // Delete old avatar file if present
-    if (user.profilePhoto) {
-      const oldFilename = path.basename(user.profilePhoto);
-      await fs.unlink(path.join(avatarDirectory, oldFilename)).catch((err) => {
-        if (err.code !== 'ENOENT') console.error('Could not remove old avatar:', err.message);
-      });
-    }
-
-    // Store only the filename; the URL is constructed client-side from the API base
-    user.profilePhoto = path.basename(request.file.path);
+    const oldFilename = path.basename(user.profilePhoto || '');
+    const uploadedAvatar = await uploadAvatar(request.file);
+    uploadedFilename = uploadedAvatar.filename;
+    user.profilePhoto = uploadedFilename;
     await user.save();
+    photoSaved = true;
+    if (oldFilename && oldFilename !== uploadedFilename) {
+      try {
+        await removeAvatar(oldFilename);
+        await fs.unlink(path.join(avatarDirectory, oldFilename)).catch((error) => {
+          if (error.code !== 'ENOENT') throw error;
+        });
+      } catch (cleanupError) {
+        console.error('Could not remove replaced profile photo:', cleanupError.message);
+      }
+    }
     await user.populate([
       { path: 'university', select: 'name' },
       { path: 'college', select: 'name' },
@@ -509,8 +524,13 @@ async function uploadProfilePhoto(request, response, next) {
     ]);
     return response.json({ user: safeUser(user) });
   } catch (error) {
-    // Remove newly uploaded file on failure
-    await fs.unlink(request.file.path).catch(() => {});
+    if (uploadedFilename && !photoSaved) {
+      try {
+        await removeAvatar(uploadedFilename);
+      } catch (cleanupError) {
+        console.error('Unable to remove failed profile photo upload:', cleanupError.message);
+      }
+    }
     return next(error);
   }
 }

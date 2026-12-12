@@ -30,16 +30,8 @@ const uploadMaterial = multer({
   },
 });
 
-const avatarStorage = multer.diskStorage({
-  destination: (_request, _file, callback) => callback(null, avatarDirectory),
-  filename: (_request, file, callback) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    callback(null, `${crypto.randomUUID()}${extension}`);
-  },
-});
-
 const uploadAvatar = multer({
-  storage: avatarStorage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   fileFilter: (_request, file, callback) => {
     const ext = path.extname(file.originalname).toLowerCase();

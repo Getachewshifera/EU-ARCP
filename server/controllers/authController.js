@@ -1,6 +1,5 @@
 // Purpose: Handles authentication and account verification requests.
 const crypto = require('crypto');
-const fs = require('fs/promises');
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const University = require('../models/University');
@@ -10,6 +9,7 @@ const Program = require('../models/Program');
 const AcademicYear = require('../models/AcademicYear');
 const RegistrationRequest = require('../models/RegistrationRequest');
 const { saveAndSendOtp } = require('../services/otpService');
+const { removeAvatar, uploadAvatar: persistAvatar } = require('../services/avatarService');
 const { generateUniqueUsername, normalizeIdentityId } = require('../services/usernameService');
 const { generatePassword } = require('../utils/generatePassword');
 const { hashPassword, hashSecret, verifyPassword } = require('../utils/password');
@@ -195,14 +195,16 @@ async function register(request, response, next) {
     let createdUser = null;
     const generatedUsername = await generateUniqueUsername({ role, identityId });
     const temporaryPassword = generatePassword(14);
-    const profilePhoto = request.file ? request.file.filename : (typeof payload.profilePhoto === 'string' ? payload.profilePhoto.trim() : '');
-
-    if (request.file && !['image/jpeg', 'image/png', 'image/webp'].includes(request.file.mimetype)) {
-      await fs.unlink(request.file.path).catch(() => {});
-      return response.status(400).json({ message: 'Profile photo must be a JPEG, PNG, or WebP image.' });
-    }
+    let profilePhoto = typeof payload.profilePhoto === 'string' ? payload.profilePhoto.trim() : '';
+    let uploadedAvatarFilename = '';
 
     try {
+      if (request.file) {
+        const uploadedAvatar = await persistAvatar(request.file);
+        uploadedAvatarFilename = uploadedAvatar.filename;
+        profilePhoto = uploadedAvatar.filename;
+      }
+
       createdUser = await User.create({
         firstName,
         middleName,
@@ -266,7 +268,13 @@ async function register(request, response, next) {
         registrationId: String(registrationRecord._id),
       });
     } catch (error) {
-      if (request.file) await fs.unlink(request.file.path).catch(() => {});
+      if (uploadedAvatarFilename) {
+        try {
+          await removeAvatar(uploadedAvatarFilename);
+        } catch (cleanupError) {
+          console.error('Unable to remove profile photo after failed registration:', cleanupError.message);
+        }
+      }
       if (registrationRecord) await RegistrationRequest.deleteOne({ _id: registrationRecord._id }).catch(() => {});
       if (createdUser) await User.deleteOne({ _id: createdUser._id });
       if (error?.code === 11000) return response.status(409).json(duplicateKeyResponse(error, role));

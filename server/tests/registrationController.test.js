@@ -8,11 +8,18 @@ const Program = require('../models/Program');
 const AcademicYear = require('../models/AcademicYear');
 const RegistrationRequest = require('../models/RegistrationRequest');
 const otpService = require('../services/otpService');
+const avatarService = require('../services/avatarService');
 
 const originalSaveAndSendOtp = otpService.saveAndSendOtp;
 otpService.saveAndSendOtp = async () => {};
+const originalUploadAvatar = avatarService.uploadAvatar;
+avatarService.uploadAvatar = async (file) => {
+  assert.ok(Buffer.isBuffer(file.buffer));
+  return { filename: '3b241101-e2bb-4255-8caf-4136c566a962.png', mimeType: 'image/png' };
+};
 const { register } = require('../controllers/authController');
 otpService.saveAndSendOtp = originalSaveAndSendOtp;
+avatarService.uploadAvatar = originalUploadAvatar;
 
 const ids = {
   university: '507f1f77bcf86cd799439011',
@@ -95,14 +102,24 @@ async function invokeRegister(request) {
 test('new student registration returns activation details after all required records are created', async (t) => {
   mockReferenceQueries(t);
   mockExistingUserQuery(t, null);
-  t.mock.method(User, 'create', async (details) => ({
-    ...details,
-    _id: ids.user,
-    activationExpiresAt: new Date(Date.now() + 60_000),
-  }));
+  let createdUserDetails;
+  t.mock.method(User, 'create', async (details) => {
+    createdUserDetails = details;
+    return {
+      ...details,
+      _id: ids.user,
+      activationExpiresAt: new Date(Date.now() + 60_000),
+    };
+  });
   t.mock.method(RegistrationRequest, 'create', async () => ({ _id: ids.registration }));
+  const request = mockRegistrationRequest();
+  request.file = {
+    originalname: 'profile.png',
+    mimetype: 'image/png',
+    buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  };
 
-  const result = await invokeRegister(mockRegistrationRequest());
+  const result = await invokeRegister(request);
 
   assert.equal(result.error, undefined);
   assert.equal(result.response.statusCode, 201);
@@ -110,6 +127,7 @@ test('new student registration returns activation details after all required rec
   assert.equal(result.response.payload.email, 'new.student@example.com');
   assert.equal(result.response.payload.registrationId, ids.registration);
   assert.equal(typeof result.response.payload.temporaryPassword, 'string');
+  assert.equal(createdUserDetails.profilePhoto, '3b241101-e2bb-4255-8caf-4136c566a962.png');
 });
 
 test('duplicate student email returns an explicit 409 conflict', async (t) => {
